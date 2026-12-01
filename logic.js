@@ -16,7 +16,6 @@
     { id: 'shirt-red',    slot: 'shirt', name: 'Красная футболка', price: 40,  value: '#e5484d' },
     { id: 'shirt-green',  slot: 'shirt', name: 'Зелёная футболка', price: 40,  value: '#30a46c' },
     { id: 'shirt-black',  slot: 'shirt', name: 'Чёрное худи',      price: 80,  value: '#24262d' },
-    { id: 'pet-cat',      slot: 'pet',   name: 'Кот-напарник',     price: 150, value: '🐈' },
     { id: 'pet-dragon',   slot: 'pet',   name: 'Дракончик',        price: 600, value: '🐉' },
     { id: 'cape',         slot: 'cape',  name: 'Плащ героя',       price: 250, value: '#8e4ec6' },
     { id: 'bg-night',     slot: 'bg',    name: 'Ночной город',     price: 120, value: 'night' },
@@ -75,19 +74,43 @@
     return xp;
   }
 
+  // Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают:
+  // единичный пропуск не должен обнулять мотивацию.
   function streaks(dates, today) {
     const set = new Set(dates);
-    let best = 0;
-    for (const d of set) {
-      if (set.has(shiftDay(d, -1))) continue;
-      let n = 1;
-      while (set.has(shiftDay(d, n))) n++;
-      best = Math.max(best, n);
+    const previous = (d) => [shiftDay(d, -1), shiftDay(d, -2)].find((p) => set.has(p));
+    const length = (end) => {
+      let n = 0;
+      for (let d = end; d; d = previous(d)) n++;
+      return n;
+    };
+    const best = Math.max(0, ...[...set].map(length));
+    // Сегодняшний день ещё не закончился, поэтому пропущенное «вчера» пока считается отдыхом.
+    const last = [today, shiftDay(today, -1), shiftDay(today, -2)].find((d) => set.has(d));
+    return { current: last ? length(last) : 0, best };
+  }
+
+  // Подсказка котёнка: без вины и угроз, с ближайшей маленькой целью и напоминанием об отдыхе.
+  const TIRED_MIN = 360;
+  function coach(s, log, today) {
+    const done = Object.entries(s.today);
+    if (!log.length) return 'Мяу! Начни с малого: даже 10 минут уже шаг.';
+    if (!done.length) {
+      const recent = [1, 2].some((n) => s.dayTotals[shiftDay(today, -n)] !== undefined);
+      if (!recent) return 'С возвращением! Весь опыт на месте. Начнём с маленького шага?';
+      if (weekStart(today) === today) return 'Новая неделя — чистый лист. С чего начнём?';
+      return 'Что сделаем сегодня? Хватит и маленького шага.';
     }
-    // Пока сегодняшний день не закончился, вчерашняя серия ещё жива.
-    let cursor = set.has(today) ? today : shiftDay(today, -1), current = 0;
-    while (set.has(cursor)) { current++; cursor = shiftDay(cursor, -1); }
-    return { current, best };
+    if (done.reduce((sum, [, c]) => sum + c.minutes, 0) >= TIRED_MIN) {
+      return 'Сегодня сделано очень много. Отдых и сон тоже часть роста.';
+    }
+    const near = Object.entries(s.stats).filter(([, v]) => v.left <= 40).sort((x, y) => x[1].left - y[1].left)[0];
+    if (near) return `До нового уровня «${CATS[near[0]].stat}» всего ${Math.ceil(near[1].left)} XP!`;
+    const open = Object.entries(CATS)
+      .map(([id, c]) => ({ label: c.label, left: c.quest - (s.today[id]?.minutes || 0) }))
+      .filter((q) => q.left > 0).sort((x, y) => x.left - y.left)[0];
+    if (!open) return 'Все квесты дня закрыты. Ты молодец, теперь можно отдохнуть!';
+    return `Отличный шаг! Если захочешь ещё: квест «${open.label}», осталось ${open.left} мин.`;
   }
 
   function summary(log, today) {
@@ -117,9 +140,9 @@
     const awards = [
       ['first', '🌱', 'Первый шаг', 'Сделать первую запись', Object.keys(days).length > 0],
       ['task10', '✅', 'Делатель', '10 законченных задач', doneCount >= 10],
-      ['streak3', '🔥', 'Разогрев', '3 дня подряд', streak.best >= 3],
-      ['streak7', '⚡', 'Неделя силы', '7 дней подряд', streak.best >= 7],
-      ['streak30', '🏔️', 'Железная воля', '30 дней подряд', streak.best >= 30],
+      ['streak3', '🔥', 'Разогрев', 'Серия из 3 активных дней', streak.best >= 3],
+      ['streak7', '⚡', 'Неделя силы', 'Серия из 7 активных дней', streak.best >= 7],
+      ['streak30', '🏔️', 'Железная воля', 'Серия из 30 активных дней', streak.best >= 30],
       ['full', '🌟', 'Гармония', 'Все квесты за один день', fullDays > 0],
       ['boss', '⚔️', 'Победитель', 'Одолеть босса недели', bosses > 0],
       ['xp1000', '💎', 'Тысяча', '1000 XP всего', totalXp >= 1000],
@@ -170,7 +193,7 @@
     if (Array.isArray(data.tasks)) {
       state.tasks = data.tasks
         .filter((t) => t && CATS[t.category] && typeof t.text === 'string')
-        .map((t) => ({ id: String(t.id), category: t.category, text: t.text.slice(0, 200) }));
+        .map((t) => ({ id: String(t.id), category: t.category, text: t.text.slice(0, 200), when: typeof t.when === 'string' ? t.when.slice(0, 100) : '' }));
     }
     const ids = new Set(SHOP.map((i) => i.id));
     if (Array.isArray(data.owned)) state.owned = [...new Set(data.owned.filter((id) => ids.has(id)))];
@@ -185,7 +208,7 @@
 
   const api = {
     CATS, SHOP, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, AWARD_COINS,
-    dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins,
+    dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     makeEntry, emptyState, parseState,
   };
   if (typeof module !== 'undefined') module.exports = api;

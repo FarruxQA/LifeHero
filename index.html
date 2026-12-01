@@ -16,7 +16,7 @@
   <header>
     <b>⚔️ LifeHero</b>
     <span class="chips">
-      <span id="streak" class="chip" title="Дней подряд"></span>
+      <span id="streak" class="chip" title="Серия активных дней"></span>
       <span id="coins" class="chip" title="Монеты"></span>
     </span>
   </header>
@@ -24,6 +24,7 @@
   <main>
     <section id="hero-card" class="card">
       <div id="avatar"></div>
+      <p id="say" aria-live="polite"></p>
       <div class="hero-name">
         <h1 id="name"></h1>
         <button id="rename" class="ghost" aria-label="Переименовать героя">✏️</button>
@@ -78,6 +79,8 @@
           <h2>Новая задача</h2>
           <label>Категория <select id="task-cat"></select></label>
           <label>Что сделать <input id="task-text" maxlength="200" required placeholder="Решить 3 задачи на массивы"></label>
+          <label>Когда и где начнёшь? (необязательно)<input id="task-when" maxlength="100" placeholder="После ужина, за своим столом"></label>
+          <p class="muted">Конкретный план помогает начать. Выбери момент, который точно наступит.</p>
           <button class="primary">Добавить</button>
         </form>
         <div class="card"><h2>План</h2><ul id="tasks"></ul></div>

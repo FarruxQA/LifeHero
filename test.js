@@ -19,10 +19,24 @@ assert.strictEqual(G.shiftDay('2026-01-01', -1), '2025-12-31');
 assert.strictEqual(G.shiftDay('2028-02-28', 1), '2028-02-29');
 assert.strictEqual(G.weekStart('2026-03-08'), '2026-03-02'); // воскресенье
 assert.strictEqual(G.weekStart('2026-03-09'), '2026-03-09'); // понедельник
-// серия жива, пока не закончился сегодняшний день; пропуск её обрывает
+// серия: один день отдыха прощается, два подряд обрывают
 const dates = ['2026-03-07', '2026-03-08', '2026-03-09'];
 assert.deepStrictEqual(G.streaks(dates, '2026-03-10'), { current: 3, best: 3 });
-assert.deepStrictEqual(G.streaks(dates, '2026-03-11'), { current: 0, best: 3 });
+assert.deepStrictEqual(G.streaks(dates, '2026-03-11'), { current: 3, best: 3 });
+assert.deepStrictEqual(G.streaks(dates, '2026-03-12'), { current: 0, best: 3 });
+assert.deepStrictEqual(G.streaks(['2026-03-05', '2026-03-07', '2026-03-09'], '2026-03-09'), { current: 3, best: 3 });
+assert.deepStrictEqual(G.streaks(['2026-03-05', '2026-03-08'], '2026-03-08'), { current: 1, best: 1 });
+assert.deepStrictEqual(G.streaks([], '2026-03-08'), { current: 0, best: 0 });
+// подсказки котёнка
+const say = (log, day = '2026-03-11') => G.coach(sum(log, day), log, day);
+assert.match(say([]), /Начни с малого/);
+assert.match(say([rec('2026-03-01', 'код', 30)]), /С возвращением/);
+assert.match(say([rec('2026-03-10', 'код', 30)]), /Что сделаем/);
+assert.match(say([rec('2026-03-08', 'код', 30)], '2026-03-09'), /Новая неделя/);
+assert.match(say([rec('2026-03-11', 'код', 240), rec('2026-03-11', 'учеба', 120)]), /Отдых/);
+assert.match(say([rec('2026-03-11', 'учеба', 70)]), /всего 30 XP/);
+assert.match(say([rec('2026-03-11', 'код', 20)]), /осталось 10 мин/);
+assert.strictEqual(G.parseState(JSON.stringify({ log: [], tasks: [{ id: 1, category: 'код', text: 'a', when: 'утром' }] })).tasks[0].when, 'утром');
 // квесты, монеты, покупки
 const full = sum([rec('2026-03-10', 'код', 30), rec('2026-03-10', 'учеба', 30), rec('2026-03-10', 'спорт', 20)]);
 assert.strictEqual(full.coinsEarned, 30 + 2 * 50); // 3 квеста + «Первый шаг» и «Гармония»

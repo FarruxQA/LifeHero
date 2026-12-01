@@ -75,6 +75,8 @@
 
   function renderHero(s) {
     $('avatar').innerHTML = window.Avatar.render(s, state.equipped, G.SHOP); // только константы и числа
+    const phrase = `🐱 ${G.coach(s, state.log, today())}`;
+    if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
     $('rank').textContent = `${s.title} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
     $('streak').textContent = `🔥 ${s.streak.current}`;
@@ -102,7 +104,8 @@
 
   function renderTasks() {
     $('tasks').replaceChildren(...(state.tasks.length ? state.tasks.map((t) => el('li', { className: 'row' },
-      el('span', { textContent: `${G.CATS[t.category].icon} ${t.text}` }),
+      el('span', {}, el('b', { textContent: `${G.CATS[t.category].icon} ${t.text}` }),
+        t.when ? el('small', { className: 'when', textContent: `⏰ ${t.when}` }) : null),
       el('span', { className: 'actions' },
         button('Выполнено', () => {
           pendingTask = t.id;
@@ -206,6 +209,7 @@
     ...Object.values(G.CATS).map((c) => `${c.icon} ${c.label}: ${c.rate} XP за минуту, до ${c.limit} мин в день → ${c.stat}`),
     `✅ Законченная задача: +${G.DONE_XP} XP, до ${G.DONE_LIMIT} в день на категорию`,
     '🛡️ Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
+    '🔥 Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают.',
     '🤝 Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
   ].map((text) => el('li', { textContent: text })));
 
@@ -238,8 +242,9 @@
     event.preventDefault();
     const text = $('task-text').value.trim();
     if (!text) return;
-    state.tasks.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, category: $('task-cat').value, text });
+    state.tasks.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, category: $('task-cat').value, text, when: $('task-when').value.trim() });
     $('task-text').value = '';
+    $('task-when').value = '';
     save(); render();
   };
 
@@ -257,6 +262,21 @@
     save(); renderTimer();
   };
   $('timer-cancel').onclick = () => { state.timer = null; save(); renderTimer(); };
+
+  function petKitten(target) {
+    const cat = target.closest('.kitten');
+    if (!cat) return;
+    cat.classList.remove('petted');
+    void cat.getBoundingClientRect();
+    cat.classList.add('petted');
+    toast(Object.keys(summary().today).length ? 'Мур-мур! 🐾' : 'Мрр… котёнок спит. Сделай первое дело, и он проснётся 😴');
+  }
+  $('avatar').onclick = (e) => petKitten(e.target);
+  $('avatar').onkeydown = (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    petKitten(e.target);
+  };
 
   $('rename').onclick = () => {
     const name = prompt('Имя героя', state.name)?.trim();

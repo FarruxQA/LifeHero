@@ -9,7 +9,32 @@
   };
   const PET = (item) => (item ? `<text class="pet" x="188" y="238" font-size="38" text-anchor="middle">${item.value}</text>` : '');
 
-  function render({ stats, levels }, equipped, shop) {
+  // Котёнок бесплатный: спит, пока сегодня нет дел, и просыпается после первой записи.
+  function kitten(awake) {
+    const line = 'stroke="#7a4a2a" stroke-width="1.6"';
+    const eyes = awake
+      ? '<g class="eyes"><ellipse cx="-8" cy="-34" rx="4.2" ry="5.2" fill="#2b2230"/><ellipse cx="8" cy="-34" rx="4.2" ry="5.2" fill="#2b2230"/><circle cx="-6.6" cy="-36" r="1.6" fill="#fff"/><circle cx="9.4" cy="-36" r="1.6" fill="#fff"/></g>'
+      : '<path d="M-13 -34 q5 5 10 0 M3 -34 q5 5 10 0" fill="none" stroke="#2b2230" stroke-width="2" stroke-linecap="round"/><text class="zzz" x="21" y="-52" font-size="14" font-weight="700" fill="#fff" stroke="#3b4470" stroke-width=".6">z</text>';
+    return `<g transform="translate(40 258)"><g class="kitten" role="button" tabindex="0" aria-label="${awake ? 'Погладить котёнка' : 'Котёнок спит. Погладить'}">`
+      + '<ellipse cx="0" cy="0" rx="25" ry="5" fill="#00000028"/>'
+      + '<path class="tail" d="M13 -7 C33 -5 33 -24 25 -29" fill="none" stroke="#f4a259" stroke-width="7" stroke-linecap="round"/>'
+      + `<path d="M-15 -2 C-20 -26 -8 -28 0 -28 C8 -28 20 -26 15 -2 Q0 3 -15 -2 Z" fill="#f7b267" ${line}/>`
+      + '<ellipse cx="0" cy="-10" rx="8" ry="10" fill="#fff3e2"/>'
+      + `<ellipse cx="-7" cy="-1.5" rx="6" ry="4" fill="#fff3e2" ${line}/><ellipse cx="7" cy="-1.5" rx="6" ry="4" fill="#fff3e2" ${line}/>`
+      + `<path d="M-19 -40 L-18 -59 L-5 -51 Z M19 -40 L18 -59 L5 -51 Z" fill="#f7b267" stroke-linejoin="round" ${line}/>`
+      + '<path d="M-15.5 -46 L-15 -54 L-9 -50 Z M15.5 -46 L15 -54 L9 -50 Z" fill="#ff9db0"/>'
+      + `<ellipse cx="0" cy="-35" rx="21" ry="17" fill="#f7b267" ${line}/>`
+      + '<path d="M-5 -51 l1.5 6 M0 -52 v7 M5 -51 l-1.5 6" stroke="#d9823b" stroke-width="2" stroke-linecap="round"/>'
+      + '<ellipse cx="0" cy="-26.5" rx="9" ry="6" fill="#fff3e2"/>'
+      + eyes
+      + '<ellipse cx="-14" cy="-27" rx="3.6" ry="2.2" fill="#ff8fa3" opacity=".6"/><ellipse cx="14" cy="-27" rx="3.6" ry="2.2" fill="#ff8fa3" opacity=".6"/>'
+      + '<path d="M-2.4 -29.5 h4.8 L0 -26.8 Z" fill="#e5637a"/><path d="M0 -26.8 q-1 3.6 -4.2 2 M0 -26.8 q1 3.6 4.2 2" fill="none" stroke="#7a4a2a" stroke-width="1.3" stroke-linecap="round"/>'
+      + '<path d="M-17 -30 l-11 -2 M-17 -26 l-10 2 M17 -30 l11 -2 M17 -26 l10 2" stroke="#fff" stroke-width="1" stroke-linecap="round"/>'
+      + '<g class="hearts" fill="#ff5c8a" font-size="15"><text x="-24" y="-52">♥</text><text x="8" y="-62">♥</text><text x="22" y="-46">♥</text></g>'
+      + '</g></g>';
+  }
+
+  function render({ stats, levels, today }, equipped, shop) {
     const worn = (slot) => shop.find((i) => i.id === equipped[slot]);
     const body = stats['спорт'].level, mind = stats['учеба'].level, craft = stats['код'].level;
     const bgName = worn('bg')?.value || 'day';
@@ -54,8 +79,8 @@
     if (levels >= 56) parts.push('<path d="M96 50 L100 22 L111 38 L120 16 L129 38 L140 22 L144 50 Z" fill="#ffd43b" stroke="#b78900" stroke-width="2"/>');
     // Тело: гантель с 4 уровня
     if (body >= 4) parts.push(`<g transform="translate(${l - 10} 190)"><rect x="-17" y="-3" width="34" height="6" fill="#777e8c"/><rect x="-22" y="-11" width="8" height="22" rx="2" fill="#30343f"/><rect x="14" y="-11" width="8" height="22" rx="2" fill="#30343f"/></g>`);
-    parts.push('</g>', PET(worn('pet')));
-    return `<svg viewBox="0 0 240 270" role="img" aria-label="Твой персонаж">${parts.join('')}</svg>`;
+    parts.push('</g>', PET(worn('pet')), kitten(Object.keys(today).length > 0));
+    return `<svg viewBox="0 0 240 270" role="group" aria-label="Твой персонаж и котёнок">${parts.join('')}</svg>`;
   }
   window.Avatar = { render };
 })();
