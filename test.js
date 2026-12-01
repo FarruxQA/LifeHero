@@ -1,0 +1,54 @@
+// node test.js
+const assert = require('assert');
+const G = require('./logic.js');
+
+const rec = (date, category, minutes, extra = {}) => ({ date, category, minutes, ...extra });
+const sum = (log, today = '2026-03-10') => G.summary(log, today);
+
+// лимит дня общий для всех записей дня
+assert.strictEqual(sum([rec('2026-03-10', 'код', 200), rec('2026-03-10', 'код', 100)]).stats['код'].xp, 360);
+// бонус: не больше 3 в день и только от 15 минут
+const done = rec('2026-03-10', 'код', 15, { done: true });
+assert.strictEqual(sum(Array(4).fill(done)).stats['код'].xp, 60 * 1.5 + 60);
+assert.strictEqual(sum([{ ...done, minutes: 10 }]).stats['код'].xp, 15);
+// уровни и звания
+assert.deepStrictEqual([0, 99.5, 100, 299.5, 300, 600].map(G.level), [1, 1, 2, 2, 3, 4]);
+assert.deepStrictEqual([5, 6, 30, 55, 56].map(G.title), ['Новичок', 'Ученик', 'Практик', 'Мастер', 'Легенда']);
+// даты через границы месяца, года и високосный день
+assert.strictEqual(G.shiftDay('2026-01-01', -1), '2025-12-31');
+assert.strictEqual(G.shiftDay('2028-02-28', 1), '2028-02-29');
+assert.strictEqual(G.weekStart('2026-03-08'), '2026-03-02'); // воскресенье
+assert.strictEqual(G.weekStart('2026-03-09'), '2026-03-09'); // понедельник
+// серия жива, пока не закончился сегодняшний день; пропуск её обрывает
+const dates = ['2026-03-07', '2026-03-08', '2026-03-09'];
+assert.deepStrictEqual(G.streaks(dates, '2026-03-10'), { current: 3, best: 3 });
+assert.deepStrictEqual(G.streaks(dates, '2026-03-11'), { current: 0, best: 3 });
+// квесты, монеты, покупки
+const full = sum([rec('2026-03-10', 'код', 30), rec('2026-03-10', 'учеба', 30), rec('2026-03-10', 'спорт', 20)]);
+assert.strictEqual(full.coinsEarned, 30 + 2 * 50); // 3 квеста + «Первый шаг» и «Гармония»
+assert.strictEqual(G.coins(full, ['shirt-red']), 90);
+assert.strictEqual(G.coins(full, ['pet-dragon']), 0);
+// босс недели считает только текущую неделю
+assert.strictEqual(sum([rec('2026-03-02', 'код', 240)]).boss.damage, 0);
+assert.strictEqual(sum([rec('2026-03-09', 'код', 240)]).boss.damage, 360);
+// проверка ввода
+for (const bad of [
+  { minutes: 0 }, { minutes: 481 }, { minutes: 1.5 }, { minutes: 'abc' }, { category: 'сон' },
+  { date: '2026-02-30' }, { done: true }, { done: true, minutes: 5, note: 'x' },
+]) {
+  assert.throws(() => G.makeEntry({ category: 'код', minutes: 30, date: '2026-03-10', ...bad }), JSON.stringify(bad));
+}
+assert.strictEqual(G.makeEntry({ category: 'Учёба', minutes: '30', date: '2026-03-10' }).category, 'учеба');
+// импорт: формат Python-версии читается, мусор отклоняется, чужие предметы выкидываются
+const imported = G.parseState(JSON.stringify({
+  log: [rec('2026-03-10', 'код', 60, { note: '', done: true })],
+  owned: ['cape', 'hack'], equipped: { cape: 'cape', pet: 'pet-cat' },
+}));
+assert.strictEqual(imported.log[0].done, false);
+assert.deepStrictEqual(imported.owned, ['cape']);
+assert.deepStrictEqual(imported.equipped, { cape: 'cape' });
+assert.throws(() => G.parseState('{"a":1}'));
+assert.throws(() => G.parseState('не json'));
+assert.throws(() => G.parseState('{"log":[{"category":"код","minutes":-5,"date":"2026-03-10"}]}'));
+
+console.log('все тесты пройдены');

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#12131a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>LifeHero — персонаж растёт вместе с тобой</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <b>⚔️ LifeHero</b>
+    <span class="chips">
+      <span id="streak" class="chip" title="Дней подряд"></span>
+      <span id="coins" class="chip" title="Монеты"></span>
+    </span>
+  </header>
+
+  <main>
+    <section id="hero-card" class="card">
+      <div id="avatar"></div>
+      <div class="hero-name">
+        <h1 id="name"></h1>
+        <button id="rename" class="ghost" aria-label="Переименовать героя">✏️</button>
+      </div>
+      <p id="rank"></p>
+      <div id="stats"></div>
+    </section>
+
+    <div id="content">
+      <nav aria-label="Разделы">
+        <button data-tab="today">🏠<span>Сегодня</span></button>
+        <button data-tab="tasks">📝<span>Задачи</span></button>
+        <button data-tab="history">📈<span>История</span></button>
+        <button data-tab="shop">🛒<span>Магазин</span></button>
+        <button data-tab="more">🏆<span>Награды</span></button>
+      </nav>
+
+      <section data-page="today">
+        <form id="add-form" class="card">
+          <h2>Что ты сделал?</h2>
+          <div class="seg" id="cats" role="radiogroup" aria-label="Категория"></div>
+          <label>Минуты
+            <input id="minutes" type="number" inputmode="numeric" min="1" max="480" step="1" required placeholder="30">
+          </label>
+          <div class="quick">
+            <button type="button" data-min="15">15</button><button type="button" data-min="30">30</button>
+            <button type="button" data-min="60">60</button><button type="button" data-min="120">120</button>
+          </div>
+          <label>Результат или заметка
+            <input id="note" maxlength="200" placeholder="Например: парсер CSV работает">
+          </label>
+          <label class="check"><input id="done" type="checkbox"> Задача закончена (+20 XP, от 15 минут, нужна заметка)</label>
+          <label class="check"><input id="yesterday" type="checkbox"> Это было вчера</label>
+          <p id="form-error" class="error" role="alert"></p>
+          <button class="primary">Получить опыт</button>
+        </form>
+
+        <div class="card">
+          <h2>⏱️ Таймер</h2>
+          <p class="muted">Запусти, пока занимаешься. Минуты подставятся в форму. Таймер идёт и при закрытой вкладке.</p>
+          <p id="timer-view" aria-live="off">00:00</p>
+          <button id="timer-btn" type="button"></button>
+          <button id="timer-cancel" type="button" class="ghost" hidden>Сбросить</button>
+        </div>
+
+        <div class="card"><h2>🎯 Квесты дня</h2><ul id="quests"></ul></div>
+        <div class="card"><h2>👹 Босс недели</h2><div id="boss"></div></div>
+      </section>
+
+      <section data-page="tasks" hidden>
+        <form id="task-form" class="card">
+          <h2>Новая задача</h2>
+          <label>Категория <select id="task-cat"></select></label>
+          <label>Что сделать <input id="task-text" maxlength="200" required placeholder="Решить 3 задачи на массивы"></label>
+          <button class="primary">Добавить</button>
+        </form>
+        <div class="card"><h2>План</h2><ul id="tasks"></ul></div>
+      </section>
+
+      <section data-page="history" hidden>
+        <div class="card"><h2>Опыт за 14 дней</h2><div id="chart"></div></div>
+        <div class="card"><h2>Дневник</h2><ul id="log"></ul></div>
+      </section>
+
+      <section data-page="shop" hidden>
+        <div class="card">
+          <h2>Магазин</h2>
+          <p class="muted">Монеты дают квесты, награды и победы над боссом.</p>
+          <ul id="shop"></ul>
+        </div>
+      </section>
+
+      <section data-page="more" hidden>
+        <div class="card"><h2>Достижения</h2><ul id="awards"></ul></div>
+        <div class="card">
+          <h2>Резервная копия</h2>
+          <p class="muted">Прогресс хранится только в этом браузере. Очистка данных сайта удалит его. Чтобы перенести героя между ПК и телефоном, сохрани файл здесь и загрузи на другом устройстве.</p>
+          <button id="export" type="button">⬇️ Сохранить в файл</button>
+          <label class="file">⬆️ Загрузить из файла<input id="import" type="file" accept=".json,application/json"></label>
+        </div>
+        <div class="card">
+          <h2>Правила</h2>
+          <ul id="rules"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="logic.js"></script>
+  <script src="avatar.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

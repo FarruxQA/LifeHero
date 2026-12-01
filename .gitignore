@@ -1,0 +1,5 @@
+# личные данные игрока не должны попасть в репозиторий
+character.json
+lifehero-*.json
+__pycache__/
+*.tmp
