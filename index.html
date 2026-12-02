@@ -72,6 +72,9 @@
           <label>Результат или заметка
             <input id="note" maxlength="200" placeholder="Например: парсер CSV работает">
           </label>
+          <label id="raid-pick-label" hidden>Рейд
+            <select id="raid-pick"></select>
+          </label>
           <label class="check"><input id="done" type="checkbox"> Задача закончена (+20 XP, от 15 минут, нужна заметка)</label>
           <label class="check"><input id="yesterday" type="checkbox"> Это было вчера</label>
           <p id="form-error" class="error" role="alert"></p>
@@ -82,8 +85,14 @@
           <h2><span data-icon="timer"></span> Таймер фокуса</h2>
           <p class="muted">Запусти, пока занимаешься. Минуты подставятся в форму. Таймер идёт и при закрытой вкладке.</p>
           <p id="timer-view" aria-live="off">00:00</p>
+          <p id="timer-block" class="muted" aria-live="off" hidden></p>
           <button id="timer-btn" type="button"></button>
           <button id="timer-cancel" type="button" class="ghost" hidden>Сбросить</button>
+        </div>
+
+        <div class="card" id="raid-card">
+          <h2><span data-icon="sword"></span> Личный рейд</h2>
+          <div id="raid"></div>
         </div>
 
         <div class="card"><h2><span data-icon="target"></span> Квесты дня</h2><ul id="quests"></ul></div>

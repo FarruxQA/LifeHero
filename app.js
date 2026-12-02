@@ -31,7 +31,7 @@
   let petMood = null, petMoodUntil = 0;   // временное состояние питомца после события
   const today = () => G.dayKey(new Date());
   const cats = () => G.catalog(state.customCategories);   // базовые и свои категории
-  const summary = () => G.summary(state.log, today(), { perks: state.perks, owned: state.owned, ownedAt: state.ownedAt, cats: cats() });
+  const summary = () => G.summary(state.log, today(), { perks: state.perks, owned: state.owned, ownedAt: state.ownedAt, cats: cats(), raids: state.raids });
   const petInfo = (id) => G.PETS.find((p) => p.id === id) || G.PETS[0];
 
   // Текст пользователя попадает в страницу только через textContent.
@@ -554,6 +554,84 @@
     }
   }
 
+  // Личный рейд: урон считает logic.js из записей с entry.raid; здесь только показ и правка рейда.
+  const activeRaids = (s) => state.raids.filter((r) => s.raids[r.id]?.active);
+  function raidForm() {
+    const name = el('input', { maxLength: 40, placeholder: 'Например: диплом или большой проект' });
+    name.setAttribute('aria-label', 'Название рейда');
+    const target = el('select', {}, ...Array.from({ length: (G.RAID_MAX_MIN - G.RAID_MIN) / G.RAID_STEP + 1 }, (_, i) => {
+      const m = G.RAID_MIN + i * G.RAID_STEP;
+      return el('option', { value: m, textContent: `${m} мин (${fmt(m / 60)} ч)`, selected: m === 600 });
+    }));
+    target.setAttribute('aria-label', 'Цель в минутах');
+    const armor = el('select', {}, ...Array.from({ length: G.RAID_ARMOR_MAX + 1 }, (_, i) => el('option', { value: i, textContent: `Броня: ${i}` })));
+    armor.setAttribute('aria-label', 'Броня рейда');
+    const subs = Array.from({ length: G.RAID_SUBTASKS }, (_, i) => {
+      const x = el('input', { maxLength: 60, placeholder: `Подзадача ${i + 1} (необязательно)` });
+      x.setAttribute('aria-label', `Подзадача ${i + 1}`);
+      return x;
+    });
+    const err = el('p', { className: 'error', role: 'alert' });
+    const create = button('Начать рейд', () => {
+      const title = name.value.trim().slice(0, 40);
+      if (!title) { err.textContent = 'Дай рейду название'; return; }
+      const id = G.nextRaidId(state.raids, state.raidSeq);
+      if (!id) { err.textContent = 'Рейдов уже слишком много: удали ненужные'; return; }
+      state.raids.push({
+        id, name: title, targetMinutes: +target.value, armor: +armor.value,
+        subtasks: subs.map((x) => x.value.trim().slice(0, 60)).filter(Boolean).map((text, i) => ({ id: `s${i + 1}`, text, doneOn: null })),
+      });
+      state.raidSeq = +id.slice(1);
+      save(); render();
+    }, 'primary');
+    return [el('p', { className: 'muted', textContent: 'Большая цель на много часов. Каждый 5-минутный блок фокуса бьёт по рейду. Броня режет урон, а закрытые подзадачи её снимают.' }),
+      el('label', {}, 'Название', name), el('label', {}, 'Цель', target), el('label', {}, 'Броня', armor), ...subs, err, create];
+  }
+  function raidView(r, info) {
+    const used = state.log.some((e) => e.raid === r.id);
+    const hp = Math.max(0, info.hp - info.damage);
+    const prog = bar(info.damage, info.hp, `Урон рейду «${r.name}»`);
+    prog.className = 'boss raid-hp';
+    prog.setAttribute('aria-valuenow', info.damage);
+    const armor = el('p', { className: 'raid-armor', ariaLabel: `Броня: ${info.armor} из ${r.armor}` },
+      ...Array.from({ length: r.armor }, (_, i) => { const a = ico('lock'); a.className = i < info.armor ? 'on' : 'off'; return a; }),
+      r.armor ? ` ${info.armor}/${r.armor}` : 'Без брони');
+    const list = el('ul', { className: 'raid-subs' }, ...r.subtasks.map((t) => {
+      const box = el('input', { type: 'checkbox', checked: !!t.doneOn });
+      box.disabled = !!t.doneOn && t.doneOn !== today();   // снять можно только в день отметки
+      box.onchange = () => {
+        if (box.checked) t.doneOn = today();
+        else if (t.doneOn === today()) t.doneOn = null;
+        save(); render();
+      };
+      return el('li', {}, el('label', { className: 'check' }, box, el('span', { textContent: t.text })),
+        t.doneOn ? el('small', { className: 'muted', textContent: `Закрыта ${t.doneOn}` }) : null);
+    }));
+    return [el('h3', { textContent: r.name }),
+      el('p', { textContent: `Осталось ${hp} из ${info.hp} мин урона` }), prog, armor,
+      r.subtasks.length ? list : null,
+      el('div', { className: 'row-buttons' },
+        button('В архив', () => { r.archived = true; save(); render(); }, 'ghost'),
+        used ? el('small', { className: 'muted', textContent: 'Удалить нельзя: к рейду уже есть записи. Его можно убрать в архив.' })
+          : button('Удалить', () => { state.raids = state.raids.filter((x) => x !== r); save(); render(); }, 'ghost'))];
+  }
+  function renderRaid(s) {
+    const act = activeRaids(s);
+    const won = state.raids.filter((r) => s.raids[r.id]?.trophy);
+    $('raid').replaceChildren(
+      ...(act.length ? act.flatMap((r) => raidView(r, s.raids[r.id])) : raidForm()),
+      ...(won.length ? [el('h3', { textContent: 'Трофеи' }), el('ul', {}, ...won.map((r) => {
+        const t = s.raids[r.id].trophy;
+        return el('li', {}, ico('star'), el('span', { textContent: ` ${t.name} · «${r.name}» · ${t.date}` }));
+      }))] : []));
+    // Выбор рейда в форме записи: только активные, пусто = без рейда.
+    const pick = $('raid-pick'), prev = pick.value;
+    pick.replaceChildren(el('option', { value: '', textContent: 'Без рейда' }),
+      ...act.map((r) => el('option', { value: r.id, textContent: r.name })));
+    pick.value = act.some((r) => r.id === prev) ? prev : '';
+    $('raid-pick-label').hidden = !act.length;
+  }
+
   function renderTimer() {
     if (state.timer && (!cats()[state.timer.category] || archived(state.timer.category))) {
       state.timer = null; save(); // категория исчезла или в архиве
@@ -564,6 +642,12 @@
     $('timer-view').textContent = `${sec >= 3600 ? p(Math.floor(sec / 3600)) + ':' : ''}${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`;
     $('timer-btn').textContent = t ? `Стоп · ${cats()[t.category].label}` : `Старт · ${cats()[category].label}`;
     $('timer-cancel').hidden = !t;
+    const tb = $('timer-block');
+    tb.hidden = !t?.raid;
+    if (t?.raid) {
+      const left = G.BLOCK_MIN * 60 - (sec % (G.BLOCK_MIN * 60));
+      tb.textContent = `Блок ${G.focusBlocks(Math.floor(sec / 60))} · до следующего ${Math.floor(left / 60)}:${p(left % 60)}`;
+    }
   }
 
   let shownDay = today();
@@ -572,7 +656,7 @@
     shownDay = today();
     renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
     renderPets(s); renderAwards(s); renderSettings(); renderTimer(); renderCatPickers(); renderCatEditor();
-    renderBackup(); renderStatus(s); renderOnboarding();
+    renderBackup(); renderStatus(s); renderOnboarding(); renderRaid(s);
     renderRules();
   }
 
@@ -703,6 +787,7 @@
       addEntry({
         category, minutes: $('minutes').value, note: $('note').value, done: $('done').checked,
         date: $('yesterday').checked ? G.shiftDay(today(), -1) : today(), late: $('yesterday').checked,
+        raid: $('raid-pick').value || undefined,
       });
     } catch (err) {
       $('form-error').textContent = err.message;
@@ -736,7 +821,8 @@
 
   function toggleTimer() {
     if (!state.timer) {
-      state.timer = { category, start: Date.now() };
+      const raid = activeRaids(summary())[0]?.id;
+      state.timer = { category, start: Date.now(), ...(raid ? { raid } : {}) };
     } else {
       const tc = state.timer.category;
       if (!cats()[tc] || archived(tc)) return dropTimer('Таймер сброшен: категория архивирована');
@@ -744,8 +830,10 @@
       if (minutes < 1) return toast('Прошло меньше минуты');
       selectCat(tc);
       $('minutes').value = Math.min(minutes, G.MAX_MIN);
+      const raid = state.timer.raid;
       state.timer = null;
-      toast('Минуты подставлены в форму. Нажми «Получить опыт».');
+      if (raid && [...$('raid-pick').options].some((o) => o.value === raid)) $('raid-pick').value = raid;
+      toast((raid && minutes < 15 ? 'Урон засчитан. Комбо начисляется за записи от 15 минут\n' : '') + 'Минуты подставлены в форму. Нажми «Получить опыт».');
     }
     sfx('click', 10);
     save(); renderTimer();

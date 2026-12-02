@@ -18,6 +18,15 @@
   const LEGEND_FROM = 56, LEGEND_STEP = 12;
   // Правила 3.0 действуют только с этой даты (пятница релиза), старая история не пересчитывается.
   const V3_FROM = '2026-12-04';
+  // Личный рейд: урон считается из записей с entry.raid, не хранится, XP и монет не даёт.
+  const RAID_ID = /^r[1-9]\d{0,2}$/, RAID_SUB_ID = /^s[1-9]$/;
+  const RAID_MIN = 60, RAID_MAX_MIN = 2400, RAID_STEP = 15, RAID_ARMOR_MAX = 3, RAID_SUBTASKS = 5, RAID_MAX = 50, BLOCK_MIN = 5;
+  const RAID_TROPHIES = ['Перо феникса', 'Клык титана', 'Кристалл фокуса', 'Знамя победы', 'Печать мастера',
+    'Шестерня времени', 'Щит упорства', 'Корона дедлайнов', 'Свиток прозрения'];
+  const focusBlocks = (min) => Math.floor(min / BLOCK_MIN);
+  const nextRaidId = (raids, seq = 0) => raids.length >= RAID_MAX ? null
+    : `r${Math.max(seq, 0, ...raids.map((r) => +String(r.id).slice(1) || 0)) + 1}`;
+  const armorAt = (raid, d) => Math.max(0, raid.armor - raid.subtasks.filter((t) => t.doneOn && t.doneOn <= d).length);
   const THEME_EPOCH = '2026-11-30'; // понедельник недели релиза = weekStart(V3_FROM)
   const LEGACY_LIMIT = { 'спорт': 60 };
   const LEGACY_QUEST = { 'спорт': 20 }; // иначе прошлые дни потеряли бы монеты за квест
@@ -315,6 +324,7 @@
     let doneCount = 0, fullDays = 0, questCoins = 0, comboCoins = 0, bossDayCoins = 0;
     let critTotal = 0, critCoins = 0, critToday = 0, comboToday = 0, comboCoinsToday = 0, dailyDmg = 0;
 
+    const raidList = extra.raids || [], raidBy = Object.fromEntries(raidList.map((r) => [r.id, r])), raidDay = {};
     const byDate = {};
     log.forEach((e) => { if (map[e.category]) (byDate[e.date] ||= []).push(e); });
     for (const [date, list] of Object.entries(byDate)) {
@@ -336,6 +346,7 @@
         if (custom) room = Math.min(room, CUSTOM_DAY_LIMIT - customUsed);
         const counted = Math.max(0, Math.min(e.minutes, room));
         c.counted += counted;
+        if (counted && raidBy[e.raid]) { const rd = (raidDay[e.raid] ||= {}); rd[date] = (rd[date] || 0) + counted; }
         if (custom) customUsed += counted;
         let base = counted * cat.rate;
         if (!over && e.done && e.minutes >= DONE_MIN) {
@@ -409,7 +420,19 @@
     const total = Math.max(0, Math.floor((levels - 3) / PERK_EVERY));
     const weekToday = weekDmg[weekStart(today)] || 0;
 
+    const raids = {};
+    for (const r of raidList) {
+      let sum = 0, trophy = null;
+      for (const date of Object.keys(raidDay[r.id] || {}).sort()) {
+        sum += Math.floor(Math.floor(raidDay[r.id][date] / BLOCK_MIN) * BLOCK_MIN * (4 - armorAt(r, date)) / 4);
+        if (!trophy && sum >= r.targetMinutes) trophy = { name: RAID_TROPHIES[fnv1a32(r.id + date) % RAID_TROPHIES.length], date };
+      }
+      const damage = Math.min(r.targetMinutes, sum);
+      raids[r.id] = { hp: r.targetMinutes, damage, armor: armorAt(r, today), phase: bossPhase(damage, r.targetMinutes), trophy, active: !r.archived && !trophy };
+    }
+    const firstActive = raidList.find((r) => raids[r.id].active);
     return {
+      raids, raid: firstActive ? raids[firstActive.id] : null,
       stats, levels, title: title(levels), bossTheme: bossTheme(today), totalXp, streak, awards, coinsEarned, dayTotals,
       today: days[today] || {},
       combo: { today: comboToday, coinsToday: comboCoinsToday },
@@ -428,7 +451,7 @@
       - expeditions.reduce((a, x) => a + ((x && x.cost) || EXPEDITION_COST), 0));
 
   // Проверка новой записи. Возвращает запись или бросает Error с понятным текстом.
-  function makeEntry({ category, minutes, note = '', done = false, date, pet, late }, map = CATS) {
+  function makeEntry({ category, minutes, note = '', done = false, date, pet, late, raid }, map = CATS) {
     const cat = normalize(category);
     if (!map[cat]) throw new Error('Неизвестная категория');
     const m = Number(minutes);
@@ -443,6 +466,7 @@
     const entry = { date, category: cat, minutes: m, note: text, done: !!done };
     if (PET_BY[pet]) entry.pet = pet;
     if (late === true) entry.late = true;
+    if (typeof raid === 'string' && RAID_ID.test(raid)) entry.raid = raid;
     return entry;
   }
 
@@ -451,7 +475,7 @@
     log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook(),
     pet: 'kitten', ownedAt: {}, perks: [], settings: { sound: true, vibrate: true, theme: 'dark' },
     lastBackup: null, onboarded: false, expeditions: [], customCategories: [], customSeq: 0,
-    petWokeOn: null, uiPrefs: { highContrast: false, calmMotion: false },
+    petWokeOn: null, raids: [], raidSeq: 0, uiPrefs: { highContrast: false, calmMotion: false },
   });
   const BACKUP_EVERY = 14;   // дней между напоминаниями о резервной копии
 
@@ -562,6 +586,30 @@
         }
       }
     }
+    if (Array.isArray(data.raids)) {
+      for (const r of data.raids) {
+        if (state.raids.length >= RAID_MAX) break;
+        if (!r || typeof r.id !== 'string' || !RAID_ID.test(r.id) || state.raids.some((x) => x.id === r.id)) continue;
+        const name = typeof r.name === 'string' ? r.name.trim().slice(0, 40) : '';
+        if (!name) continue;
+        const tm = Number.isFinite(r.targetMinutes) ? r.targetMinutes : 600;
+        const subtasks = [];
+        for (const t of Array.isArray(r.subtasks) ? r.subtasks : []) {
+          if (subtasks.length >= RAID_SUBTASKS) break;
+          const text = t && typeof t.text === 'string' ? t.text.trim().slice(0, 60) : '';
+          if (!text || typeof t.id !== 'string' || !RAID_SUB_ID.test(t.id) || subtasks.some((x) => x.id === t.id)) continue;
+          subtasks.push({ id: t.id, text, doneOn: validDate(t.doneOn) ? t.doneOn : null });
+        }
+        state.raids.push({
+          id: r.id, name, subtasks,
+          targetMinutes: Math.min(RAID_MAX_MIN, Math.max(RAID_MIN, Math.round(tm / RAID_STEP) * RAID_STEP)),
+          armor: Math.min(RAID_ARMOR_MAX, Math.max(0, Math.round(Number.isFinite(r.armor) ? r.armor : 0))),
+          ...(r.archived === true ? { archived: true } : {}),
+        });
+      }
+    }
+    const rs = Number.isInteger(data.raidSeq) && data.raidSeq >= 0 ? Math.min(data.raidSeq, 1e6) : 0;
+    state.raidSeq = Math.max(rs, 0, ...state.raids.map((r) => +r.id.slice(1)));
     if (validDate(data.petWokeOn)) state.petWokeOn = data.petWokeOn;
     const set = data.settings || {};
     for (const key of ['sound', 'vibrate']) if (typeof set[key] === 'boolean') state.settings[key] = set[key];
@@ -569,7 +617,7 @@
     const up = data.uiPrefs || {};
     for (const key of ['highContrast', 'calmMotion']) if (typeof up[key] === 'boolean') state.uiPrefs[key] = up[key];
     const t = data.timer;
-    if (t && map[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start };
+    if (t && map[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start, ...(typeof t.raid === 'string' && RAID_ID.test(t.raid) ? { raid: t.raid } : {}) };
     if (validDate(data.lastBackup)) state.lastBackup = data.lastBackup;
     // Старые игроки с записями быстрый старт уже прошли по сути.
     state.onboarded = typeof data.onboarded === 'boolean' ? data.onboarded : state.log.length > 0;
@@ -583,6 +631,7 @@
     CUSTOM_MAX, CUSTOM_DAY_LIMIT, CUSTOM_DONE_LIMIT, CUSTOM_QUEST_MAX, LATE_MAX, V3_FROM, THEME_EPOCH, EXPEDITION_COST, limitFor, noteKey, bossTheme, chapter, expeditionFind,
     PET_STAGES, WAKE_MIN, EXPEDITION_LOCATIONS, petStage, petAwake, expeditionTale, petProfile,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
+    RAID_MIN, RAID_MAX_MIN, RAID_STEP, RAID_ARMOR_MAX, RAID_SUBTASKS, RAID_MAX, BLOCK_MIN, RAID_TROPHIES, focusBlocks, nextRaidId,
     makeEntry, emptyState, parseState, backupDue, dayStatus, BACKUP_EVERY,
   };
   if (typeof module !== 'undefined') module.exports = api;

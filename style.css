@@ -309,3 +309,14 @@ body.hc :focus-visible { outline-width: 3px; }
 
 /* Иконка внутри подписи категории не наследует рамку карточки */
 .seg > label > span span[data-icon] { border: 0; min-height: 0; padding: 0; border-radius: 0; display: inline-block; vertical-align: -.125em; }
+
+/* Личный рейд: полоска HP без перехода, чтобы удар не двигался при спокойном режиме */
+#raid label { display: block; margin-bottom: var(--gap-in); }
+#raid .check { display: flex; }
+.raid-subs { list-style: none; padding: 0; }
+.raid-armor { display: flex; align-items: center; gap: 4px; }
+.raid-armor .on { color: var(--accent); }
+.raid-armor .off { opacity: .35; }
+.raid-hp::-webkit-progress-value, .raid-hp::-moz-progress-bar { transition: none; }
+#raid button { min-height: 44px; }
+#timer-block { margin: 0 0 var(--gap-in); }

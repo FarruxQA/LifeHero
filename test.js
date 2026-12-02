@@ -478,4 +478,62 @@ assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спо�
   const src = require('fs').readFileSync(require('path').join(__dirname, 'logic.js'), 'utf8');
   assert.ok(!src.includes('Math.random') && !src.includes('document'));
 }
+// ===== 3.1 часть 2: личный рейд =====
+{
+  const R = (o) => ({ id: 'r1', name: 'Диплом', targetMinutes: 600, armor: 0, subtasks: [], ...o });
+  const S = (log, raids) => G.summary(log, '2026-12-10', { raids });
+  const rr = (date, cat, min, raid = 'r1', x = {}) => ({ date, category: cat, minutes: min, note: '', done: false, raid, ...x });
+  const D = (log, raids = [R()]) => S(log, raids).raids.r1.damage;
+  const ps2 = (o) => G.parseState(JSON.stringify({ log: [], ...o }));
+  assert.strictEqual(D([rr('2026-12-05', 'код', 25)]), 25);                                   // 1
+  assert.strictEqual(D([7, 7, 7].map((m) => rr('2026-12-05', 'код', m))), 20);                // 2
+  assert.strictEqual(D([rr('2026-12-05', 'код', 21)]), 20);
+  assert.strictEqual(D([1, 2, 3, 4].map(() => rr('2026-12-05', 'код', 4))), 15);              // 3
+  assert.strictEqual(D([rr('2026-12-05', 'учеба', 100), rr('2026-12-05', 'учеба', 100)]), 120); // 4
+  assert.strictEqual(D([rr('2026-12-05', 'код', 25)].map(({ raid, ...e }) => e)), 0);         // 5
+  assert.strictEqual(D([rr('2026-12-05', 'код', 25, 'r9')]), 0);
+  assert.strictEqual(ps2({ log: [rr('2026-12-05', 'код', 25, 'r9')] }).log[0].raid, 'r9');
+  assert.strictEqual(D([rr('2026-12-05', 'код', 40)], [R({ armor: 2 })]), 20);                // 6
+  assert.strictEqual(D([rr('2026-12-05', 'код', 25)], [R({ armor: 3 })]), 6);
+  const sub = [{ id: 's1', text: 'a', doneOn: '2026-12-06' }];                                // 7
+  assert.strictEqual(D([rr('2026-12-05', 'код', 40), rr('2026-12-06', 'код', 40)], [R({ armor: 1, subtasks: sub })]), 70);
+  const win = [rr('2026-12-05', 'код', 30), rr('2026-12-07', 'код', 45)];                     // 8
+  const w = S(win, [R({ targetMinutes: 60 })]).raids.r1;
+  assert.strictEqual(w.damage, 60); assert.strictEqual(w.trophy.date, '2026-12-07');
+  assert.strictEqual(w.trophy.name, G.RAID_TROPHIES[G.fnv1a32('r1' + '2026-12-07') % G.RAID_TROPHIES.length]);
+  assert.deepStrictEqual(S([...win].reverse(), [R({ targetMinutes: 60 })]).raids.r1.trophy, w.trophy); // 9
+  const a = [rr('2026-12-05', 'код', 40), rr('2026-12-05', 'спорт', 30, 'r1')];               // 10
+  const b = a.map(({ raid, ...e }) => e);
+  const sa = S(a, [R()]), sb = S(b, [R()]);
+  assert.deepStrictEqual([sa.totalXp, sa.coinsEarned, sa.boss.damage], [sb.totalXp, sb.coinsEarned, sb.boss.damage]);
+  const pl = (pet) => D([rr('2026-12-05', 'код', 60, 'r1', { pet })]);                        // 11
+  assert.strictEqual(pl('focusdragon'), pl('kitten'));
+  const pyr = G.parseState(JSON.stringify({ log: [{ date: '2026-03-01', category: 'Код', minutes: 30, note: 'x', done: true }] })); // 12
+  assert.deepStrictEqual([pyr.raids, pyr.raidSeq, pyr.log.length], [[], 0, 1]);
+  assert.deepStrictEqual([ps2({}).raids, ps2({ log: [rr('2026-12-05', 'код', 5)] }).log.length], [[], 1]);
+  const sn = ps2({ raidSeq: 4, raids: [                                                       // 13
+    { id: 'r1', name: 'x'.repeat(50), targetMinutes: 10, armor: 7, damage: 5, trophy: { name: 'z' },
+      subtasks: Array.from({ length: 7 }, (_, i) => ({ id: `s${i + 1}`, text: 't', doneOn: i ? null : 'bad' })) },
+    { id: 'r1', name: 'dup' }, { id: 'x1', name: 'bad' },
+    { id: 'r7', name: 'y', targetMinutes: 5000, armor: -1 }, { id: 'r8', name: 'z', targetMinutes: 100 }] }).raids;
+  assert.deepStrictEqual(sn.map((r) => r.id), ['r1', 'r7', 'r8']);
+  assert.deepStrictEqual([sn[0].name.length, sn[0].targetMinutes, sn[0].armor, sn[0].subtasks.length, sn[0].subtasks[0].doneOn], [40, 60, 3, 5, null]);
+  assert.deepStrictEqual([sn[1].targetMinutes, sn[1].armor, sn[2].targetMinutes], [2400, 0, 105]);
+  assert.ok(!('damage' in sn[0]) && !('trophy' in sn[0]));
+  assert.strictEqual(ps2({ raidSeq: 4, raids: [{ id: 'r9', name: 'a' }] }).raidSeq, 9);
+  assert.strictEqual(ps2({ raidSeq: 4, raids: [{ id: 'r2', name: 'a' }] }).raidSeq, 4);
+  const me = { category: 'код', minutes: 10, date: '2026-12-05' };                            // 14
+  assert.strictEqual(G.makeEntry({ ...me, raid: 'r1' }).raid, 'r1');
+  assert.ok(!('raid' in G.makeEntry({ ...me, raid: '<b>' })));
+  const arch = S([rr('2026-12-05', 'код', 100)], [R({ archived: true })]);                    // 15
+  assert.strictEqual(arch.raids.r1.active, false); assert.strictEqual(arch.raid, null);
+  const won = S([rr('2026-12-05', 'код', 100)], [R({ targetMinutes: 60 })]);
+  assert.strictEqual(won.raids.r1.active, false); assert.strictEqual(won.raid, null);
+  assert.strictEqual(S([], [R()]).raid.hp, 600);
+  assert.deepStrictEqual([4, 5, 29].map(G.focusBlocks), [0, 1, 5]);                           // 16
+  assert.strictEqual(G.nextRaidId([], 3), 'r4');
+  assert.strictEqual(G.nextRaidId(Array.from({ length: 50 }, (_, i) => ({ id: `r${i + 1}` })), 0), null);
+  const tm = (raid) => ps2({ timer: { category: 'код', start: 1, raid } }).timer;             // 17
+  assert.strictEqual(tm('r2').raid, 'r2'); assert.ok(!('raid' in tm('zz')));
+}
 console.log('все тесты пройдены');
