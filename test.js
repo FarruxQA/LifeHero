@@ -13,7 +13,7 @@ assert.strictEqual(sum(Array(4).fill(done)).stats['код'].xp, 60 * 1.5 + 60);
 assert.strictEqual(sum([{ ...done, minutes: 10 }]).stats['код'].xp, 15);
 // уровни и звания
 assert.deepStrictEqual([0, 99.5, 100, 299.5, 300, 600].map(G.level), [1, 1, 2, 2, 3, 4]);
-assert.deepStrictEqual([5, 6, 30, 55, 56].map(G.title), ['Новичок', 'Ученик', 'Практик', 'Мастер', 'Легенда']);
+assert.deepStrictEqual([5, 6, 30, 55, 56].map(G.title), ['Новичок', 'Ученик', 'Практик', 'Мастер', 'Легенда ★1']);
 // даты через границы месяца, года и високосный день
 assert.strictEqual(G.shiftDay('2026-01-01', -1), '2025-12-31');
 assert.strictEqual(G.shiftDay('2028-02-28', 1), '2028-02-29');
@@ -218,4 +218,66 @@ assert.strictEqual(G.parseState(JSON.stringify({ log: [], onboarded: true })).on
   const empty = G.dayStatus(G.summary([], day), day, []);
   assert.deepStrictEqual([empty.nextCombo, empty.critsLeft, empty.comboLeft], [0, 3, 20]);
 }
+
+// ---------- v3 ----------
+const N = '2026-12-08', O = '2026-12-01'; // новая и старая даты
+const xpS = (d) => sum([rec(d, 'спорт', 80), rec(d, 'спорт', 30)], d).stats['спорт'].xp;
+assert.deepStrictEqual([xpS(N), xpS(O)], [90, 60]);
+assert.strictEqual(G.CATS['спорт'].quest, 20);
+assert.deepStrictEqual([G.limitFor('спорт', O), G.limitFor('спорт', N), G.limitFor('код', O)], [60, 90, 240]);
+// повтор заметки: регистр, ё и пробелы
+const notes = (d) => ['фикс', 'Фикс ', 'тест', 'доки'].map((note) => rec(d, 'код', 15, { done: true, note }));
+assert.strictEqual(sum(notes(N), N).stats['код'].xp, 90 + 60);
+assert.strictEqual(sum(notes('2026-03-10')).stats['код'].xp, 90 + 60); // старая дата: 4 записи, бонус ×3
+assert.strictEqual(sum(['Ёлка', 'елка  ', 'ЕЛКА'].map((note) => rec(N, 'код', 15, { done: true, note })), N).stats['код'].xp, 22.5 + 20 + 22.5 * 2);
+assert.strictEqual(G.noteKey('  Ёж   Ёж '), 'еж еж');
+// крит новой даты не зависит от заметки и минут
+const cl = (f) => Array.from({ length: 30 }, (_, i) => rec(N, 'код', f(i).m, { note: f(i).n }));
+const ca = G.summary(cl((i) => ({ m: 15, n: `a${i}` })), N, { perks: [{ id: 'lucky', date: N }] });
+const cb = G.summary(cl((i) => ({ m: 15 + (i % 7), n: `zz${i * 3}` })), N, { perks: [{ id: 'lucky', date: N }] });
+assert.deepStrictEqual(ca.crits, cb.crits);
+const wantCrits = Math.min(3, Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => G.fnv1a32(`${N}|${n}`) / 2 ** 32 < 0.15).length);
+assert.strictEqual(ca.crits.total, wantCrits);
+// звания Легенда
+assert.deepStrictEqual([55, 56, 67, 68, 80].map(G.title), ['Мастер', 'Легенда ★1', 'Легенда ★1', 'Легенда ★2', 'Легенда ★3']);
+// тема босса
+const th = (d) => G.bossTheme(d)?.name ?? null;
+assert.deepStrictEqual(['2026-12-04', '2026-12-06', '2026-12-07', '2026-12-28', '2026-12-03'].map(th),
+  ['Каменный голем', 'Каменный голем', 'Баг-гидра', 'Каменный голем', null]);
+assert.strictEqual(G.bossTheme('2026-12-14').name, 'Сфинкс');
+assert.strictEqual(G.bossTheme('2026-12-21').name, 'Хаос-страж');
+assert.strictEqual(G.summary([], '2026-12-05').bossTheme.name, 'Каменный голем');
+near(G.summary([rec('2026-12-05', 'спорт', 60)], '2026-12-05').boss.damage, 60 * 1.1, 'голем: спорт +10%');
+near(G.summary([rec('2026-12-05', 'код', 60)], '2026-12-05').boss.damage, 90, 'голем: код без бонуса');
+near(G.summary([rec('2026-12-05', 'спорт', 60)], '2026-12-05').dailyBoss.damage, 66, 'бонус и в боссе дня');
+// главы
+assert.deepStrictEqual(G.chapter([rec('2026-12-09', 'код', 20)], '2027-01-06'), { num: 2, week: 1, name: 'Лабиринт сложности' });
+assert.deepStrictEqual(G.chapter([], '2026-12-09'), { num: 1, week: 1, name: 'Холодный старт' });
+assert.deepStrictEqual(G.chapter([rec('2026-12-09', 'код', 20)], '2026-12-30'), { num: 1, week: 4, name: 'Холодный старт' });
+// монеты и вылазки
+assert.strictEqual(G.coins(full, [], [{}, {}]), Math.max(0, full.coinsEarned - 120));
+assert.strictEqual(G.coins(full, [], Array(100).fill({})), 0);
+assert.strictEqual(G.coins(full, []), full.coinsEarned);
+// parseState: вылазки
+const ex = G.parseState(JSON.stringify({ log: [], expeditions: [
+  { date: N, pet: 'kitten' }, { date: N, pet: 'firefox' }, { date: '2026-12-09', pet: 'dog' },
+  { date: '2026-02-30', pet: 'kitten' }, null, 'x', { date: '2026-12-10', pet: 'firefox' }] }));
+assert.deepStrictEqual(ex.expeditions, [{ date: N, pet: 'kitten' }, { date: '2026-12-10', pet: 'firefox' }]);
+assert.deepStrictEqual(G.parseState(JSON.stringify({ log: [] })).expeditions, []);
+assert.deepStrictEqual(G.emptyState().expeditions, []);
+// coach: тёплая встреча
+const away = (days) => { const t = '2026-12-20'; return say([rec(G.shiftDay(t, -days), 'код', 30)], t); };
+assert.match(away(8), /8 дн\./);
+assert.match(away(8), /15 минут/);
+assert.match(away(7), /7 дн\./);
+assert.match(away(2), /Что сделаем/);
+assert.match(away(6), /С возвращением! Весь опыт на месте/);
+// находка вылазки детерминирована
+const fx = { date: N, pet: 'kitten' };
+assert.strictEqual(G.expeditionFind(fx), G.expeditionFind({ ...fx }));
+assert.strictEqual(typeof G.expeditionFind(fx), 'string');
+// dayStatus и dayXp учитывают дату
+assert.strictEqual(G.dayStatus(G.summary([], N), N, []).cats['спорт'].minutesLeft, 90);
+assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } }, O)['спорт'], 60);
+assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спорт'], 90);
 console.log('все тесты пройдены');

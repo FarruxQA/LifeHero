@@ -321,3 +321,9 @@ nav button { min-height: 48px; }
 .row-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .status-list li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .status-list small { color: var(--muted); }
+
+/* Вылазки питомца */
+#expeditions { margin-top: 14px; }
+#expeditions button { min-height: 44px; }
+.exp-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.exp-list li { min-height: 44px; display: flex; align-items: center; border-top: 1px solid var(--line); color: var(--text); }

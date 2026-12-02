@@ -76,6 +76,8 @@
 
   function addEntry(input) {
     const entry = G.makeEntry({ ...input, pet: state.pet });
+    const dup = !!G.noteKey && entry.done && entry.date >= G.V3_FROM && state.log.some((x) => x.date === entry.date
+      && x.category === entry.category && x.done && G.noteKey(x.note) === G.noteKey(entry.note));
     const before = summary();
     state.log.push(entry);
     const after = summary();
@@ -88,7 +90,9 @@
     const levelUp = now.level > was.level;
     const lines = [`+${fmt(xp)} XP → ${stat}`];
     const used = G.byDay(state.log)[entry.date][entry.category].minutes;
-    if (used > G.CATS[entry.category].limit) lines.push(`Дневной лимит ${G.CATS[entry.category].limit} мин: лишнее не даёт опыта`);
+    const lim = G.limitFor ? G.limitFor(entry.category, entry.date) : G.CATS[entry.category].limit;
+    if (used > lim) lines.push(`Дневной лимит ${lim} мин: лишнее не даёт опыта`);
+    if (dup) lines.push('Похожая запись уже учтена сегодня — бонус за задачу не удваивается, чтобы прогресс оставался честным.');
     if (crit) lines.push(`💥 Критический успех! +${G.CRIT_COINS} монет`);
     if (entry.date === today() && after.combo.today >= 2) lines.push(`⚡ Комбо ×${after.combo.today}`);
     if (levelUp) lines.push(`🎉 ${stat}: уровень ${now.level}`);
@@ -145,9 +149,10 @@
     const phrase = `${petInfo(state.pet).icon} ${G.coach(s, state.log, today())}`;
     if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
-    $('rank').textContent = `${s.title} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
+    const ch = G.chapter ? G.chapter(state.log, today()) : null;
+    $('rank').textContent = `${s.title}${ch ? ` · Глава ${ch.num} «${ch.name}», неделя ${ch.week}/4` : ''} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
     $('streak').textContent = `🔥 ${s.streak.current}`;
-    $('coins').textContent = `🪙 ${G.coins(s, state.owned)}`;
+    $('coins').textContent = `🪙 ${G.coins(s, state.owned, state.expeditions || [])}`;
     $('combo').hidden = s.combo.today < 2;
     $('combo').textContent = `⚡ Комбо ×${s.combo.today}`;
     $('stats').replaceChildren(...Object.entries(s.stats).map(([id, v]) => el('div', { className: 'stat' },
@@ -181,6 +186,8 @@
     const d = s.dailyBoss, w = s.boss;
     bossBlock($('daily-boss'), d, d.defeated ? `🏆 Побеждён! +${G.DAILY_BOSS_COINS} монет` : `Осталось ${fmt(d.hp - d.damage)} из ${d.hp}. Каждый XP за сегодня — удар.`);
     bossBlock($('boss'), w, w.defeated ? `🏆 Побеждён! +${G.BOSS_COINS} монет` : `Осталось ${fmt(w.hp - w.damage)} из ${w.hp}. Каждый XP за эту неделю — удар.`);
+    const th = s.bossTheme ?? null;
+    if (th) $('boss').append(el('p', { className: 'muted', textContent: `${th.name}: ${th.cat && G.CATS[th.cat] ? `+10% урона от «${G.CATS[th.cat].label}»` : 'все категории ровно'}` }));
   }
 
   function renderTasks() {
@@ -228,14 +235,14 @@
   }
 
   function buy(id, price, s) {
-    if (G.coins(s, state.owned) < price) return false;
+    if (G.coins(s, state.owned, state.expeditions || []) < price) return false;
     state.owned.push(id);
     state.ownedAt[id] = today();
     return true;
   }
 
   function renderShop(s) {
-    const balance = G.coins(s, state.owned);
+    const balance = G.coins(s, state.owned, state.expeditions || []);
     $('shop').replaceChildren(...G.SHOP.map((item) => {
       const owned = state.owned.includes(item.id), on = state.equipped[item.slot] === item.id;
       const action = owned
@@ -307,8 +314,26 @@
     return `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">${window.Pets ? window.Pets.render(id, mood) : ''}</svg>`;
   }
 
+  function renderExpeditions(balance) {
+    const list = state.expeditions || [];
+    const cost = G.EXPEDITION_COST || 60;
+    const sent = list.some((x) => x.date === today());
+    const b = button(`Отправить на вылазку (${cost} монет)`, () => {
+      if (sent || summary() && G.coins(summary(), state.owned, list) < cost) return;
+      const x = { date: today(), pet: state.pet };
+      state.expeditions = [...list, x];
+      save(); render();
+      toast(`Питомец вернулся с вылазки: ${G.expeditionFind ? G.expeditionFind(x) : 'ничего не нашёл'}`);
+    }, 'primary');
+    b.disabled = sent || balance < cost;
+    $('expeditions').replaceChildren(el('h3', { textContent: 'Вылазки' }),
+      el('p', { className: 'muted', textContent: 'Одна в день. Монеты тратятся, опыт не растёт: вылазка — только забава.' }), b,
+      el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => el('li', {
+        textContent: `${x.date} · ${petInfo(x.pet).icon} ${G.expeditionFind ? G.expeditionFind(x) : ''}` }))));
+  }
+
   function renderPets(s) {
-    const balance = G.coins(s, state.owned);
+    const balance = G.coins(s, state.owned, state.expeditions || []);
     $('pet-grid').replaceChildren(...G.PETS.map((p) => {
       const has = p.price === 0 || state.owned.includes(p.id) || s.petsUnlocked.includes(p.id);
       const active = state.pet === p.id;
@@ -336,6 +361,8 @@
       card.setAttribute('aria-pressed', active);
       return card;
     }));
+
+    renderExpeditions(balance);
 
     const pts = s.perkPoints;
     $('perk-info').textContent = `Очко перка — за каждые ${G.PERK_EVERY} уровня. Свободно: ${pts.free} из ${pts.total}. Перк действует с дня выбора, выбор навсегда.`;
@@ -480,6 +507,7 @@
     renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
     renderPets(s); renderAwards(s); renderSettings(); renderTimer();
     renderBackup(); renderStatus(s); renderOnboarding();
+    renderRules();
   }
 
   function selectCat(id) {
@@ -505,18 +533,21 @@
     $('cats').append(el('label', {}, input, el('span', { textContent: `${c.icon} ${c.label}` })));
     $('task-cat').append(el('option', { value: id, textContent: `${c.icon} ${c.label}` }));
   }
+  // Правила перерисовываются в render(): лимиты зависят от даты (с релиза 3.0 у спорта 90 минут).
+  function renderRules() {
   $('rules').replaceChildren(...[
-    ...Object.values(G.CATS).map((c) => `${c.icon} ${c.label}: ${c.rate} XP за минуту, до ${c.limit} мин в день → ${c.stat}`),
+    ...Object.values(G.CATS).map((c) => `${c.icon} ${c.label}: ${c.rate} XP за минуту, до ${G.limitFor ? G.limitFor(Object.keys(G.CATS).find((k) => G.CATS[k] === c), today()) : c.limit} мин в день → ${c.stat}`),
     `✅ Законченная задача: +${G.DONE_XP} XP, до ${G.DONE_LIMIT} в день на категорию`,
     '🐾 Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.',
     `⚡ Комбо: каждое следующее дело от 15 минут за день даёт 2, 4, 6, 8 монет, не больше ${G.COMBO_DAY_MAX} в день.`,
-    `💥 Крит: у дела от 15 минут шанс ${Math.round(G.CRIT_BASE * 100)}% на +${G.CRIT_COINS} монет, не больше ${G.CRIT_DAY_MAX} в день. Шанс считается от данных записи, поэтому честный.`,
+    `💥 Крит: у дела от 15 минут шанс ${Math.round(G.CRIT_BASE * 100)}% на +${G.CRIT_COINS} монет, не больше ${G.CRIT_DAY_MAX} в день. Шанс зависит от даты и порядка дела за день, его нельзя перебрать.`,
     `👾 Босс дня: ${G.DAILY_BOSS_HP} XP за день, награда ${G.DAILY_BOSS_COINS} монет. 👹 Босс недели: награда ${G.BOSS_COINS} монет.`,
     '🛡️ Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
     '🔥 Серия считает активные дни. Один день отдыха её не обрывает, а заморозка спасает от двух пропусков подряд.',
     '🤝 Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
     '🎨 Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT); 3D-герои — KayKit Adventurers, Kay Lousberg (CC0).',
   ].map((text) => el('li', { textContent: text })));
+  }
 
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => { show(b.dataset.tab); sfx('click', 8); };
   for (const b of document.querySelectorAll('[data-min]')) b.onclick = () => { $('minutes').value = b.dataset.min; };
