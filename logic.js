@@ -304,7 +304,27 @@
   const emptyState = () => ({
     log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook(),
     pet: 'kitten', ownedAt: {}, perks: [], settings: { sound: true, vibrate: true, theme: 'dark' },
+    lastBackup: null, onboarded: false,
   });
+  const BACKUP_EVERY = 14;   // дней между напоминаниями о резервной копии
+
+  // Пора ли напомнить о резервной копии: есть что терять и копии нет или она старше двух недель.
+  function backupDue(state, today) {
+    if (state.log.length < 3) return false;
+    return !state.lastBackup || shiftDay(state.lastBackup, BACKUP_EVERY) <= today;
+  }
+
+  // Что ещё можно получить сегодня: остатки лимитов, бонусов задач, критов и комбо.
+  function dayStatus(s, today, log) {
+    const cats = Object.fromEntries(Object.entries(CATS).map(([id, c]) => {
+      const t = s.today[id] || { minutes: 0, done: 0 };
+      return [id, { minutesLeft: Math.max(0, c.limit - t.minutes), doneLeft: Math.max(0, DONE_LIMIT - t.done) }];
+    }));
+    const n = log.filter((e) => e.date === today && e.minutes >= DONE_MIN).length;
+    const nextCombo = s.combo.coinsToday >= COMBO_DAY_MAX ? 0
+      : Math.min(Math.min(n, COMBO_MAX_STEP) * COMBO_STEP, COMBO_DAY_MAX - s.combo.coinsToday);
+    return { cats, critsLeft: Math.max(0, CRIT_DAY_MAX - s.crits.today), nextCombo, comboLeft: Math.max(0, COMBO_DAY_MAX - s.combo.coinsToday) };
+  }
 
   // Граница доверия: файл резервной копии или localStorage может быть любым.
   function parseState(raw) {
@@ -353,6 +373,9 @@
     if (set.theme === 'dark' || set.theme === 'light') state.settings.theme = set.theme;
     const t = data.timer;
     if (t && CATS[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start };
+    if (validDate(data.lastBackup)) state.lastBackup = data.lastBackup;
+    // Старые игроки с записями быстрый старт уже прошли по сути.
+    state.onboarded = typeof data.onboarded === 'boolean' ? data.onboarded : state.log.length > 0;
     return state;
   }
 
@@ -361,7 +384,7 @@
     CRIT_BASE, CRIT_COINS, CRIT_DAY_MAX, COMBO_STEP, COMBO_MAX_STEP, COMBO_DAY_MAX, DAILY_BOSS_HP, DAILY_BOSS_COINS, PERK_EVERY,
     fnv1a32,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
-    makeEntry, emptyState, parseState,
+    makeEntry, emptyState, parseState, backupDue, dayStatus, BACKUP_EVERY,
   };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Game = api;

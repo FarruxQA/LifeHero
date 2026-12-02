@@ -1,6 +1,6 @@
 // Сначала сеть, чтобы обновления доходили сразу; кэш нужен для работы без интернета.
 // Любой новый файл игры добавляй в FILES и поднимай CACHE_NAME (см. CLAUDE.md).
-const CACHE_NAME = 'lifehero-v3';
+const CACHE_NAME = 'lifehero-v4';
 const FILES = [
   './', 'index.html', 'style.css', 'logic.js', 'avatar.js', 'pets.js', 'sound.js', 'app.js', 'heads.js',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png',

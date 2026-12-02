@@ -193,4 +193,28 @@ assert.strictEqual(G.makeEntry({ category: 'код', minutes: 20, date: D, pet: 
 assert.strictEqual('pet' in G.makeEntry({ category: 'код', minutes: 20, date: D, pet: 'dog' }), false);
 assert.deepStrictEqual(G.emptyState().perks, []);
 
+// резервная копия и быстрый старт
+const withLog = (n, extra = {}) => ({ log: Array(n).fill(rec('2026-03-10', 'код', 20)), ...extra });
+assert.strictEqual(G.backupDue(withLog(2), '2026-03-10'), false);                                   // нечего терять
+assert.strictEqual(G.backupDue(withLog(3, { lastBackup: null }), '2026-03-10'), true);              // копии не было
+assert.strictEqual(G.backupDue(withLog(3, { lastBackup: '2026-03-01' }), '2026-03-10'), false);     // 9 дней назад
+assert.strictEqual(G.backupDue(withLog(3, { lastBackup: '2026-02-24' }), '2026-03-10'), true);      // 14 дней назад
+assert.strictEqual(G.parseState(JSON.stringify({ log: [], lastBackup: '2026-02-30' })).lastBackup, null);
+assert.strictEqual(G.parseState(JSON.stringify({ log: [], lastBackup: '2026-03-01' })).lastBackup, '2026-03-01');
+assert.strictEqual(G.parseState(JSON.stringify({ log: [] })).onboarded, false);                     // новичок
+assert.strictEqual(G.parseState(JSON.stringify({ log: [rec('2026-03-10', 'код', 20)] })).onboarded, true); // старый игрок
+assert.strictEqual(G.parseState(JSON.stringify({ log: [], onboarded: true })).onboarded, true);
+// статус дня: остатки лимитов, бонусов задач, критов и следующее комбо
+{
+  const day = '2026-03-10';
+  const log = [rec(day, 'код', 200, { done: true, note: 'x' }), rec(day, 'код', 15), rec(day, 'спорт', 10)];
+  const st = G.dayStatus(G.summary(log, day), day, log);
+  assert.strictEqual(st.cats['код'].minutesLeft, 25);
+  assert.strictEqual(st.cats['код'].doneLeft, 2);
+  assert.strictEqual(st.cats['спорт'].minutesLeft, 50);
+  assert.strictEqual(st.nextCombo, 4);            // две записи от 15 минут: следующая даст 4 монеты
+  assert.ok(st.critsLeft <= 3 && st.critsLeft >= 0);
+  const empty = G.dayStatus(G.summary([], day), day, []);
+  assert.deepStrictEqual([empty.nextCombo, empty.critsLeft, empty.comboLeft], [0, 3, 20]);
+}
 console.log('все тесты пройдены');

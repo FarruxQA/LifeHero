@@ -309,3 +309,15 @@ nav button { min-height: 48px; }
   g.pet.pet-tap .react-scan, g.pet.pet-tap .react-purr { opacity: 0; }
   .float-num { display: none; }
 }
+
+/* Быстрый старт, напоминание о копии, статус дня */
+.onboard { border-color: var(--accent); }
+.onboard .steps { display: flex; gap: 6px; margin-bottom: 10px; }
+.onboard .steps i { flex: 1; height: 6px; border-radius: 99px; background: var(--line); }
+.onboard .steps i.on { background: var(--accent); }
+.onboard input { display: block; width: 100%; margin: 6px 0 10px; }
+.nag { border-color: #f5a524; }
+.nag p { margin: 0 0 10px; }
+.row-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.status-list li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.status-list small { color: var(--muted); }

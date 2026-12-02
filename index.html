@@ -47,6 +47,18 @@
       <p class="kbd muted">Клавиши: <kbd>N</kbd> новая запись, <kbd>T</kbd> таймер, <kbd>1</kbd>–<kbd>5</kbd> вкладки</p>
 
       <section data-page="today">
+        <div id="onboard" class="card onboard" hidden></div>
+        <div id="backup-nag" class="card nag" role="status" hidden>
+          <p><b>💾 Пора сделать резервную копию</b><br><span id="backup-nag-text" class="muted"></span></p>
+          <div class="row-buttons">
+            <button id="backup-now" type="button" class="primary">Скачать копию</button>
+            <button id="backup-later" type="button" class="ghost">Позже</button>
+          </div>
+        </div>
+        <div class="card" id="status-card">
+          <h2>📊 Статус дня</h2>
+          <ul id="day-status" class="status-list"></ul>
+        </div>
         <form id="add-form" class="card">
           <h2>Что ты сделал?</h2>
           <div class="seg" id="cats" role="radiogroup" aria-label="Категория"></div>
@@ -145,6 +157,7 @@
         <div class="card">
           <h2>Резервная копия</h2>
           <p class="muted">Прогресс хранится только в этом браузере. Очистка данных сайта удалит его. Чтобы перенести героя между ПК и телефоном, сохрани файл здесь и загрузи на другом устройстве. Подходит и <code>character.json</code> из первой версии.</p>
+          <p id="backup-info"></p>
           <button id="export" type="button">⬇️ Сохранить в файл</button>
           <label class="file">⬆️ Загрузить из файла<input id="import" type="file" accept=".json,application/json"></label>
         </div>

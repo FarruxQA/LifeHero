@@ -381,6 +381,89 @@
       row('☀️ Светлая тема', 'theme', state.settings.theme === 'light'));
   }
 
+  // Резервная копия: дата последней и мягкое напоминание раз в две недели.
+  function renderBackup() {
+    $('backup-info').textContent = state.lastBackup
+      ? `Последняя копия: ${state.lastBackup}.` : 'Резервной копии ещё не было.';
+    let later = null;
+    try { later = sessionStorage.getItem('lifehero-backup-later'); } catch { /* приватный режим */ }
+    const due = G.backupDue(state, today()) && later !== today() && state.onboarded;
+    $('backup-nag').hidden = !due;
+    if (due) {
+      $('backup-nag-text').textContent = state.lastBackup
+        ? `Последняя копия была ${state.lastBackup}. Прогресс хранится только в этом браузере.`
+        : `Копии ещё нет, а записей уже ${state.log.length}. Прогресс хранится только в этом браузере.`;
+    }
+  }
+
+  // Статус дня: что ещё можно получить сегодня.
+  function renderStatus(s) {
+    const st = G.dayStatus(s, today(), state.log);
+    const items = Object.entries(G.CATS).map(([id, c]) => {
+      const x = st.cats[id];
+      return [`${c.icon} ${c.label}`, x.minutesLeft ? `ещё ${x.minutesLeft} мин дадут опыт · бонус задачи ×${x.doneLeft}` : `лимит на сегодня набран · бонус задачи ×${x.doneLeft}`];
+    });
+    items.push(['⚡ Комбо', st.comboLeft
+      ? (st.nextCombo ? `следующее дело от 15 мин: +${st.nextCombo} 🪙 (осталось ${st.comboLeft})` : `начнётся со второго дела от 15 мин`)
+      : 'максимум на сегодня набран']);
+    items.push(['💥 Криты', st.critsLeft ? `доступно ещё ${st.critsLeft} · шанс у дела от 15 мин` : 'на сегодня все']);
+    items.push(['👾 Босс дня', s.dailyBoss.defeated ? 'побеждён' : `осталось ${fmt(s.dailyBoss.hp - s.dailyBoss.damage)} XP`]);
+    $('day-status').replaceChildren(...items.map(([a, b]) => el('li', {}, el('b', { textContent: a }), el('small', { textContent: b }))));
+  }
+
+  // Быстрый старт для нового игрока: герой, первая задача, таймер.
+  let onboardStep = 0;
+  function finishOnboarding(text) {
+    state.onboarded = true;
+    save(); render();
+    if (text) toast(text);
+  }
+  function renderOnboarding() {
+    const box = $('onboard');
+    box.hidden = state.onboarded;
+    if (state.onboarded) return;
+    const steps = el('div', { className: 'steps' }, ...[0, 1, 2].map((i) => el('i', { className: i <= onboardStep ? 'on' : '' })));
+    const skip = button('Пропустить', () => finishOnboarding(), 'ghost');
+    if (onboardStep === 0) {
+      const name = el('input', { maxLength: 24, value: state.name === 'Герой' ? '' : state.name, placeholder: 'Имя героя' });
+      name.setAttribute('aria-label', 'Имя героя');
+      const classes = el('div', { className: 'classes' }, ...G.LOOK.cls.map((c) => pressed(button(`${c.icon} ${c.name}`, () => {
+        state.look.cls = c.id;
+        if (name.value.trim()) state.name = name.value.trim().slice(0, 24);
+        save(); render();
+      }), state.look.cls === c.id)));
+      box.replaceChildren(steps, el('h2', { textContent: '🚀 Быстрый старт · шаг 1 из 3' }),
+        el('p', { className: 'muted', textContent: 'Как зовут героя и чем он занимается? Облик потом можно поменять в Студии.' }),
+        name, classes,
+        el('div', { className: 'row-buttons' }, button('Дальше', () => {
+          if (name.value.trim()) state.name = name.value.trim().slice(0, 24);
+          onboardStep = 1; save(); render();
+        }, 'primary'), skip));
+    } else if (onboardStep === 1) {
+      const text = el('input', { maxLength: 200, placeholder: 'Например: 30 минут на курс по JavaScript' });
+      text.setAttribute('aria-label', 'Первая задача');
+      const cat = el('select', {}, ...Object.entries(G.CATS).map(([id, c]) => el('option', { value: id, textContent: `${c.icon} ${c.label}` })));
+      cat.setAttribute('aria-label', 'Категория');
+      box.replaceChildren(steps, el('h2', { textContent: '📝 Шаг 2 из 3 · первая задача' }),
+        el('p', { className: 'muted', textContent: 'Выбери одно маленькое дело на сегодня. Чем проще, тем легче начать.' }),
+        cat, text,
+        el('div', { className: 'row-buttons' }, button('Дальше', () => {
+          if (text.value.trim()) {
+            state.tasks.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, category: cat.value, text: text.value.trim(), when: 'Сегодня' });
+          }
+          selectCat(cat.value);
+          onboardStep = 2; save(); render();
+        }, 'primary'), skip));
+    } else {
+      box.replaceChildren(steps, el('h2', { textContent: '⏱️ Шаг 3 из 3 · начни прямо сейчас' }),
+        el('p', { className: 'muted', textContent: `Запусти таймер и займись делом. Когда остановишь, минуты сами подставятся в форму, а ${petInfo(state.pet).name.toLowerCase()} проснётся.` }),
+        el('div', { className: 'row-buttons' }, button(`▶️ Старт · ${G.CATS[category].label}`, () => {
+          if (!state.timer) toggleTimer();
+          finishOnboarding('Таймер идёт. Удачи! 💪');
+        }, 'primary'), button('Начну позже', () => finishOnboarding(), 'ghost')));
+    }
+  }
+
   function renderTimer() {
     const t = state.timer;
     const sec = t ? Math.max(0, Math.floor((Date.now() - t.start) / 1000)) : 0;
@@ -396,6 +479,7 @@
     shownDay = today();
     renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
     renderPets(s); renderAwards(s); renderSettings(); renderTimer();
+    renderBackup(); renderStatus(s); renderOnboarding();
   }
 
   function selectCat(id) {
@@ -530,10 +614,20 @@
     if (name) { state.name = name.slice(0, 24); save(); render(); }
   };
 
-  $('export').onclick = () => {
+  function exportBackup() {
+    state.lastBackup = today();
+    save();
     const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
     el('a', { href: url, download: `lifehero-${today()}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    render();
+    toast('💾 Копия сохранена. Храни файл в облаке или на другом устройстве.');
+  }
+  $('export').onclick = exportBackup;
+  $('backup-now').onclick = exportBackup;
+  $('backup-later').onclick = () => {
+    try { sessionStorage.setItem('lifehero-backup-later', today()); } catch { /* приватный режим */ }
+    render();
   };
   $('import').onchange = async (event) => {
     const file = event.target.files[0];
