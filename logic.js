@@ -51,6 +51,7 @@
   // Облик бесплатный и не влияет на опыт: опыт дают только реальные минуты.
   const LOOK = {
     style: [
+      { id: 'pixel', name: 'Пиксели' },
       { id: 'classic', name: 'Классика' },
       { id: 'peeps', name: 'Open Peeps' },
       { id: 'adventurer', name: 'Adventurer' },
@@ -71,7 +72,7 @@
     hairStyle: [['short', 'Короткие'], ['long', 'Длинные'], ['bun', 'Пучок'], ['spiky', 'Ёжик']],
   };
   const MAX_SEED = 9999;
-  const defaultLook = () => ({ style: 'classic', seed: 0, cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
+  const defaultLook = () => ({ style: 'pixel', seed: 0, cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
 
   const normalize = (c) => String(c).toLowerCase().replace(/ё/g, 'е');
 

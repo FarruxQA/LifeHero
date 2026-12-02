@@ -59,6 +59,11 @@
     if (bolt) parts.push(`<circle class="bolt" cx="120" cy="150" r="92" fill="none" stroke="${bolt}" stroke-width="4" stroke-dasharray="14 10"/>`);
     parts.push('<g class="breathe"><g class="hop">');
 
+    // Пиксели: герой из клеток (pixel.js), все настройки Студии работают.
+    if (look.style === 'pixel' && window.Pixel) {
+      parts.push(window.Pixel.hero({ look, belt, levels, body, mind, craft, worn: { cape, wings, visor } }));
+      return end();
+    }
     // 3D: готовый рендер KayKit из Blender для класса героя. cls проверен по списку в logic.js.
     if (look.style === '3d') {
       if (wings) parts.push(`<g class="wings" fill="${wings}" opacity=".9"><path d="M108 120 Q40 70 34 150 Q70 130 108 148 Z"/><path d="M132 120 Q200 70 206 150 Q170 130 132 148 Z"/></g>`);
