@@ -614,4 +614,80 @@ assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спо�
   const src = require('fs').readFileSync(require('path').join(__dirname, 'logic.js'), 'utf8');
   assert.ok(!src.includes('Math.random') && !src.includes('document'));
 }
+// §7 часть 4: фон по часам, сундук дня, синергия
+{
+  const F = G.CHEST_FROM, base = ['код', 'учеба', 'спорт'];
+  const cd = (n) => G.shiftDay(F, n);
+  const quests = (d, cats = base) => cats.map((c) => rec(d, c, G.questFor(c, d)));
+  // 1
+  assert.deepStrictEqual([5, 8, 17, 21, 4, 'x', 24].map(G.skyPhase), ['dawn', 'day', 'dusk', 'night', 'night', 'day', 'day']);
+  assert.deepStrictEqual([7, 16, 20, 0, 23, -1, 5.5].map(G.skyPhase), ['dawn', 'day', 'dusk', 'night', 'night', 'day', 'day']);
+  // 2
+  assert.deepStrictEqual(G.chestFor(F), G.chestFor(F));
+  // 3
+  let kinds = new Set();
+  for (let i = 0; i < 400; i++) {
+    const c = G.chestFor(cd(i));
+    assert.ok(c.coins === 0 || (c.coins >= 5 && c.coins <= 15));
+    assert.ok(c.item === null || G.CHEST_ITEMS.includes(c.item));
+    assert.ok((c.coins > 0) !== (c.item !== null));
+    kinds.add(c.item === null ? 'coins' : 'item');
+  }
+  assert.strictEqual(kinds.size, 2);
+  const dc = Array.from({ length: 40 }, (_, i) => cd(i)).find((d) => G.chestFor(d).coins > 0);
+  const nxt = G.shiftDay(dc, 1);
+  // 4
+  const full4 = quests(dc);
+  const withChest = G.summary(full4, nxt).coinsEarned, withoutChest = G.summary(full4.slice(0, 2), nxt).coinsEarned;
+  const third = G.summary(full4, nxt);
+  assert.strictEqual(third.chestCoins, G.chestFor(dc).coins);
+  assert.deepStrictEqual(third.chests, [G.chestFor(dc)]);
+  assert.ok(withChest > withoutChest);
+  // 5
+  const t5 = G.summary(full4, dc), o5 = G.summary(full4, dc, { chestOpened: { date: dc } });
+  assert.ok(t5.chestToday.ready && !t5.chestToday.opened && t5.chestCoins === 0);
+  assert.ok(o5.chestToday.opened);
+  assert.strictEqual(o5.coinsEarned - t5.coinsEarned, G.chestFor(dc).coins);
+  assert.strictEqual(G.summary(full4, nxt).coinsEarned, o5.coinsEarned);   // прошлые дни засчитываются без открытия
+  // 6
+  const two = G.summary(quests(dc, base.slice(0, 2)), dc);
+  assert.ok(!two.chestToday?.ready && two.chests.length === 0);
+  const cmap = G.catalog([{ id: 'c1', name: 'X', weight: 1, dailyLimit: 60, questMinutes: 30, colorKey: 'ruby', icon: G.CUSTOM_ICONS[0] }]);
+  const cust = G.summary([...quests(dc, base.slice(0, 2)), rec(dc, 'c1', 60)], dc, { cats: cmap });
+  assert.ok(!cust.chestToday?.ready && cust.chests.length === 0);
+  // 7
+  const before = G.shiftDay(F, -1), s7 = G.summary(quests(before), G.shiftDay(before, 1));
+  assert.ok(s7.chests.length === 0 && s7.chestCoins === 0 && s7.chestToday === null);
+  // 8
+  const split = [];
+  for (const c of base) { const m = G.questFor(c, dc); split.push(rec(dc, c, m - 9), ...Array.from({ length: 3 }, () => rec(dc, c, 3))); }
+  assert.strictEqual(G.summary(split, nxt).chestCoins, third.chestCoins);
+  assert.strictEqual(G.summary(split, nxt).chests.length, 1);
+  // 9
+  const boosted = full4.map((e) => ({ ...e, pet: 'robodog', boost: true }));
+  assert.strictEqual(G.summary(boosted, nxt, { perks: [{ id: 'merchant', date: dc }] }).chestCoins, third.chestCoins);
+  // 10
+  const ps = (v) => G.parseState(JSON.stringify({ log: [], ...(v === undefined ? {} : { chestOpened: v }) })).chestOpened;
+  assert.strictEqual(ps(), null);
+  assert.deepStrictEqual(ps({ date: '2026-12-05', x: 1 }), { date: '2026-12-05' });
+  for (const bad of ['2026-12-05', 5, { date: 'bad' }, ['2026-12-05'], null]) assert.strictEqual(ps(bad), null);
+  assert.strictEqual(G.parseState(JSON.stringify({ log: [{ date: '2025-01-01', category: 'код', minutes: 30 }] })).chestOpened, null);
+  assert.strictEqual(G.emptyState().chestOpened, null);
+  // 11
+  assert.deepStrictEqual(G.synergy({ cls: 'coder' }, 'kitten', { face: 'visor' }), { id: 'coder', name: 'Ночной хакер', color: '#ff5c8a' });
+  assert.strictEqual(G.synergy({ cls: 'coder' }, 'firefox', { face: 'visor' }), null);
+  assert.strictEqual(G.synergy({ cls: 'coder' }, 'kitten', {}), null);
+  assert.strictEqual(G.synergy({ cls: 'coder' }, 'kitten', { face: 'cape' }), null);
+  assert.strictEqual(G.synergy({ cls: 'ghost' }, 'kitten', { face: 'visor' }), null);
+  assert.strictEqual(G.synergy({ cls: 'universal' }, 'axolotl', { cape: 'cape' }).name, 'Звёздный странник');
+  // 12
+  const e12 = (look, equipped) => G.summary(full4, nxt, { look, equipped });
+  assert.deepStrictEqual(e12({ cls: 'coder' }, { face: 'visor' }), e12({ cls: 'athlete' }, {}));
+  const logic = require('fs').readFileSync(require('path').join(__dirname, 'logic.js'), 'utf8');
+  const body = logic.slice(logic.indexOf('function summary('), logic.indexOf('const coins = '));
+  assert.ok(!/synergy/i.test(body));
+  // 13
+  assert.ok(!logic.includes('Math.random') && !logic.includes('document'));
+}
+require('./test-part5.js');
 console.log('все тесты пройдены');

@@ -17,8 +17,12 @@
     pet: [N(700, 0, 0.09, 'triangle'), N(950, 0.09, 0.14, 'triangle')],
   };
 
-  function play(name) {
+  const OFF = [0, 2, 4, 7, 9, 12]; // полутоны пентатоники для растущего тона
+
+  function play(name, step) {
     try {
+      const k = (Number.isInteger(step) && step >= 1 ? step : 1) - 1;
+      const mul = name === 'done' || name === 'crit' ? 2 ** (OFF[Math.min(k, 5)] / 12) : 1;
       if (typeof name === 'string' && name.startsWith('pet:')) name = 'pet'; // совместимость со старым app.js
       const tune = Object.prototype.hasOwnProperty.call(TUNES, name) ? TUNES[name] : null;
       if (!on.sound || !tune) return;
@@ -32,7 +36,7 @@
       for (const [f, t, d, w] of tune) {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = w;
-        o.frequency.setValueAtTime(f, t0 + t);
+        o.frequency.setValueAtTime(f * mul, t0 + t);
         g.gain.setValueAtTime(0.0001, t0 + t);
         g.gain.exponentialRampToValueAtTime(VOL, t0 + t + 0.01);
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + t + d);

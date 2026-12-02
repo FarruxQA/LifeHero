@@ -32,7 +32,7 @@
   const today = () => G.dayKey(new Date());
   const cats = () => G.catalog(state.customCategories);   // базовые и свои категории
   const extra = () => ({ perks: state.perks, owned: state.owned, ownedAt: state.ownedAt, cats: cats(), raids: state.raids,
-    rerolls: state.rerolls, shields: state.shields, boosts: state.boosts, bonusSlots: state.bonusSlots });
+    rerolls: state.rerolls, shields: state.shields, boosts: state.boosts, bonusSlots: state.bonusSlots, chestOpened: state.chestOpened });
   const summary = () => G.summary(state.log, today(), extra());
   const balanceOf = (s, exp = state.expeditions) => G.coins(s, state.owned, exp, G.spent(state));
   const boostActive = () => state.boosts.find((b) => b.date === today() && Date.now() < b.until);
@@ -69,7 +69,7 @@
     document.querySelector('meta[name="theme-color"]').content = state.settings.theme === 'light' ? '#f4f5fa' : '#12131a';
     window.Sound?.configure({ sound: state.settings.sound, vibrate: state.settings.vibrate });
   }
-  const sfx = (name, pattern) => { window.Sound?.play(name); if (pattern) window.Sound?.vibrate(pattern); };
+  const sfx = (name, pattern, step) => { window.Sound?.play(name, step); if (pattern) window.Sound?.vibrate(pattern); };
 
   // Всплывающие цифры над героем.
   function floatNum(text, kind, delay = 0) {
@@ -99,6 +99,7 @@
     const xp = now.xp - was.xp, coins = after.coinsEarned - before.coinsEarned;
     const crit = after.crits.total > before.crits.total;
     const levelUp = now.level > was.level;
+    const step = entry.date === today() ? Math.max(1, after.combo.today) : 1;
     const lines = [`+${fmt(xp)} XP → ${stat}`];
     const used = G.byDay(state.log, map)[entry.date][entry.category].minutes;
     const lim = G.limitFor(entry.category, entry.date, map);
@@ -117,8 +118,13 @@
     floatNum(`+${fmt(xp)} XP`, 'xp');
     if (coins > 0) floatNum(`+${coins} монет`, crit ? 'crit' : 'coin', 250);
     if (levelUp) { sfx('levelup', [40, 60, 80]); setMood('cheer', 3500); }
-    else if (crit) { sfx('crit', [30, 40, 30]); setMood('happy', 2500); }
-    else { sfx('done', 25); setMood('happy', 2500); }
+    else if (crit) { sfx('crit', [30, 40, 30], step); setMood('happy', 2500); }
+    else { sfx('done', 25, step); setMood('happy', 2500); }
+    if (crit && !reduceMotion()) {
+      $('hero-card').classList.remove('crit-shake');
+      void $('hero-card').offsetWidth;
+      $('hero-card').classList.add('crit-shake');
+    }
     if (after.boss.defeated !== before.boss.defeated || after.dailyBoss.defeated !== before.dailyBoss.defeated) {
       sfx('boss'); $('boss-card').classList.remove('boss-hit'); void $('boss-card').offsetWidth; $('boss-card').classList.add('boss-hit');
     }
@@ -708,10 +714,37 @@
     }
   }
 
+  let skyShown = null;
+  function applySky() {
+    const phase = state.equipped.bg ? null : G.skyPhase(new Date().getHours());
+    if (phase === skyShown) return;
+    skyShown = phase;
+    document.body.classList.remove('sky-dawn', 'sky-day', 'sky-dusk', 'sky-night');
+    if (phase) document.body.classList.add(`sky-${phase}`);
+  }
+
+  let chestToastDate = null;
+  function renderChest(s) {
+    const c = s.chestToday;
+    if (!c?.opened) $('chest-result').textContent = '';
+    $('chest-open').hidden = !!c?.opened;
+    $('chest').hidden = !c?.ready || (c.opened && !$('chest-result').textContent);
+    if (c?.ready && !c.opened && chestToastDate !== c.date) { chestToastDate = c.date; toast('Сундук дня готов!'); }
+  }
+
+  function renderSynergy() {
+    const syn = G.synergy(state.look, state.pet, state.equipped);
+    $('hero-card').classList.toggle('synergy', !!syn);
+    if (syn) $('hero-card').style.setProperty('--syn', syn.color);
+    $('synergy').hidden = !syn;
+    $('synergy').textContent = syn ? `Синергия: ${syn.name}` : '';
+  }
+
   let shownDay = today();
   function render() {
     const s = summary();
     shownDay = today();
+    applySky(); renderChest(s); renderSynergy();
     renderHero(s); renderToday(s); renderRewards(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
     renderPets(s); renderAwards(s); renderSettings(); renderTimer(); renderCatPickers(); renderCatEditor();
     renderBackup(); renderStatus(s); renderOnboarding(); renderRaid(s);
@@ -990,9 +1023,51 @@
     if (i >= 0 && i < TABS.length) show(TABS[i]);
   }, { passive: true });
 
+  // Карточка героя и дуэль без сервера: в state ничего не сохраняется.
+  $('share-card').onclick = async () => {
+    try {
+      const s = summary(), canvas = document.createElement('canvas');
+      await Share.renderShareCard(Share.buildShareData(s, state, today()), canvas, window.Avatar.render(s, sceneOpts(s)));
+      Share.downloadCard(canvas, today());
+    } catch (e) { toast('Не удалось собрать карточку'); }
+  };
+  $('duel-make').onclick = async () => {
+    const d = Duel.buildDuel(state.log, cats(), G.weekStart(today()));
+    const link = Duel.duelLink(d, location.href);
+    $('duel-link').value = link;
+    try { await navigator.clipboard.writeText(link); toast('Ссылка скопирована'); }
+    catch (e) { toast('Скопируй ссылку из поля вручную'); }
+  };
+  function openDuel(src) {
+    const m = /#duel=([A-Za-z0-9_-]+)/.exec(src || '');
+    if (!m) return;
+    const their = Duel.decodeDuel(m[1]);
+    history.replaceState(null, '', location.pathname);
+    if (!their) { toast('Ссылка дуэли повреждена'); return; }
+    const r = Duel.compareDuel(Duel.buildDuel(state.log, cats(), their.start), their, today());
+    const out = $('duel-result');
+    if (r.mismatch) { out.textContent = 'Дуэли разных недель'; return; }
+    const st = { upcoming: 'Дуэль ещё не началась', active: 'Дуэль идёт', finished: 'Дуэль окончена' }[r.status];
+    const win = r.status !== 'finished' ? '' : r.winner === 'me' ? ' Победа!' : r.winner === 'them' ? ' Соперник победил.' : ' Ничья.';
+    out.textContent = `${st}. Ты: ${r.me.total}, соперник: ${r.them.total}.${win}`;
+    show('more');
+  }
+  $('duel-open').onclick = () => openDuel($('duel-in').value);
+  window.addEventListener('hashchange', () => openDuel(location.hash));
+  openDuel(location.hash);
+
   // Другая вкладка изменила прогресс: берём свежий, чтобы не затереть его старым.
   window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); applySettings(); render(); } });
-  setInterval(() => { if (today() !== shownDay) render(); else renderTimer(); }, 1000);
+  $('chest-open').onclick = () => {
+    const c = summary().chestToday;
+    if (!c?.ready || c.opened) return;
+    state.chestOpened = { date: today() };
+    save();
+    $('chest-result').textContent = c.item ? `Находка: ${c.item}` : `+${c.coins} монет`;
+    sfx('done', 25);
+    render();   // render не стирает текст: chestToday.opened уже true
+  };
+  setInterval(() => { if (today() !== shownDay) render(); else { applySky(); renderTimer(); } }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
   document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = Icons.svg(n.dataset.icon); });

@@ -332,6 +332,32 @@
     return `Отличный шаг! Если захочешь ещё: квест «${open.label}», осталось ${open.left} мин.`;
   }
 
+  const CHEST_FROM = V3_FROM;
+  const CHEST_ITEMS = ['Ржавая шестерёнка', 'Блестящий камушек', 'Старый ключ', 'Перо феникса', 'Пузырёк чернил', 'Карта сокровищ', 'Лунная монетка', 'Кристалл фокуса'];
+  // Сундук дня: награда зависит только от даты. Монеты фиксированы, бонусы питомца/перка/буста не действуют.
+  function chestFor(date) {
+    const h = fnv1a32('chest|' + date);
+    return h % 4 !== 0 ? { date, coins: 5 + (h >>> 8) % 11, item: null } : { date, coins: 0, item: CHEST_ITEMS[(h >>> 8) % 8] };
+  }
+
+  // Синергия — только визуал: ничего не даёт в XP и монетах, summary о ней не знает.
+  const SYNERGIES = [
+    { id: 'coder', pet: 'kitten', item: 'visor', name: 'Ночной хакер' },
+    { id: 'scholar', pet: 'cyberowl', item: 'aura-bolt', name: 'Озарение' },
+    { id: 'athlete', pet: 'firefox', item: 'wings', name: 'Феникс' },
+    { id: 'universal', pet: 'axolotl', item: 'cape', name: 'Звёздный странник' },
+  ];
+  function synergy(look, petId, equipped) {
+    const s = SYNERGIES.find((x) => x.id === look?.cls && x.pet === petId);
+    const item = s && SHOP.find((i) => i.id === s.item);
+    const cls = s && LOOK.cls.find((c) => c.id === s.id);
+    if (!item || !cls || equipped?.[item.slot] !== item.id) return null;
+    return { id: s.id, name: s.name, color: cls.color };
+  }
+
+  const skyPhase = (hour) => !Number.isInteger(hour) || hour < 0 || hour > 23 ? 'day'
+    : hour >= 5 && hour <= 7 ? 'dawn' : hour <= 16 && hour >= 8 ? 'day' : hour >= 17 && hour <= 20 ? 'dusk' : 'night';
+
   // extra = { perks: [{ id, date }], owned: [id], ownedAt: { id: date } } — всё необязательно.
   function summary(log, today, extra = {}) {
     const perks = (extra.perks || []).filter((p) => PERK_BY[p.id]);
@@ -346,6 +372,7 @@
 
     const rerolls = extra.rerolls || {}, slots = extra.bonusSlots || {}, shieldList = extra.shields || [];
     let boostCoins = 0, slotUsedToday = false;
+    const chests = [], chestOpened = extra.chestOpened;
     const raidList = extra.raids || [], raidBy = Object.fromEntries(raidList.map((r) => [r.id, r])), raidDay = {};
     const byDate = {};
     log.forEach((e) => { if (map[e.category]) (byDate[e.date] ||= []).push(e); });
@@ -408,7 +435,10 @@
       combo = Math.min(combo, COMBO_DAY_MAX);
       comboCoins += combo; boostCoins += boostCombo; critTotal += crits; critCoins += crits * CRIT_COINS;
       if (dmg >= DAILY_BOSS_HP) bossDayCoins += DAILY_BOSS_COINS;
-      if (q === Object.keys(CATS).length) fullDays++;
+      if (q === Object.keys(CATS).length) {
+        fullDays++;
+        if (date >= CHEST_FROM) chests.push(chestFor(date));
+      }
       for (const c of Object.values(st)) doneCount += c.done;
       dayTotals[date] = total;
       const w = weekStart(date);
@@ -445,7 +475,11 @@
       ['code10', 'code', 'Кодер', 'Мастерство 10 уровня', stats['код'].level >= 10],
     ].map(([id, icon, name, hint, got]) => ({ id, icon, name, hint, got }));
 
-    const coinsEarned = questCoins + comboCoins + boostCoins + critCoins + bossDayCoins + bosses * BOSS_COINS
+    chests.sort((a, b) => a.date < b.date ? -1 : 1);
+    const chestCoins = chests.reduce((a, c) => a + (c.date < today || (c.date === today && chestOpened?.date === today) ? c.coins : 0), 0);
+    const todayChest = chests.find((c) => c.date === today);
+    const chestToday = todayChest ? { ready: true, opened: chestOpened?.date === today, ...todayChest } : null;
+    const coinsEarned = chestCoins + questCoins + comboCoins + boostCoins + critCoins + bossDayCoins + bosses * BOSS_COINS
       + awards.filter((a) => a.got).length * AWARD_COINS;
     const total = Math.max(0, Math.floor((levels - 3) / PERK_EVERY));
     const weekToday = weekDmg[weekStart(today)] || 0;
@@ -471,7 +505,7 @@
       dailyBoss: { hp: DAILY_BOSS_HP, damage: Math.min(dailyDmg, DAILY_BOSS_HP), defeated: dailyDmg >= DAILY_BOSS_HP },
       boss: { hp: BOSS_HP, damage: Math.min(weekToday, BOSS_HP), defeated: weekToday >= BOSS_HP, phase: bossPhase(weekToday, BOSS_HP) },
       perkPoints: { total, used: perks.length, free: Math.max(0, total - perks.length) },
-      freezesUsed: sc.used, boostCoins,
+      freezesUsed: sc.used, boostCoins, chests, chestCoins, chestToday,
       shields: { bought: shieldList.filter(validDate).length, used: sc.shieldsUsed || 0 },
       slotToday: { bought: slots[today] === 1 ? 1 : 0, used: slotUsedToday ? 1 : 0 },
       petsUnlocked, petXp,
@@ -508,7 +542,7 @@
     log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook(),
     pet: 'kitten', ownedAt: {}, perks: [], settings: { sound: true, vibrate: true, theme: 'dark' },
     lastBackup: null, onboarded: false, expeditions: [], customCategories: [], customSeq: 0,
-    petWokeOn: null, raids: [], raidSeq: 0, rewards: [], rewardSeq: 0, redeemed: [], rerolls: {}, shields: [], boosts: [], bonusSlots: {}, uiPrefs: { highContrast: false, calmMotion: false },
+    petWokeOn: null, raids: [], raidSeq: 0, rewards: [], rewardSeq: 0, chestOpened: null, redeemed: [], rerolls: {}, shields: [], boosts: [], bonusSlots: {}, uiPrefs: { highContrast: false, calmMotion: false },
   });
   const BACKUP_EVERY = 14;   // дней между напоминаниями о резервной копии
 
@@ -691,6 +725,7 @@
     for (const key of ['highContrast', 'calmMotion']) if (typeof up[key] === 'boolean') state.uiPrefs[key] = up[key];
     const t = data.timer;
     if (t && map[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start, ...(typeof t.raid === 'string' && RAID_ID.test(t.raid) ? { raid: t.raid } : {}) };
+    state.chestOpened = validDate(data.chestOpened?.date) ? { date: data.chestOpened.date } : null;
     if (validDate(data.lastBackup)) state.lastBackup = data.lastBackup;
     // Старые игроки с записями быстрый старт уже прошли по сути.
     state.onboarded = typeof data.onboarded === 'boolean' ? data.onboarded : state.log.length > 0;
@@ -706,6 +741,7 @@
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     RAID_MIN, RAID_MAX_MIN, RAID_STEP, RAID_ARMOR_MAX, RAID_SUBTASKS, RAID_MAX, BLOCK_MIN, RAID_TROPHIES, focusBlocks, nextRaidId,
     makeEntry, emptyState, parseState, backupDue, dayStatus, BACKUP_EVERY,
+    skyPhase, chestFor, synergy, CHEST_FROM, CHEST_ITEMS, SYNERGIES,
     PRICES, REWARD_MAX, REROLL_MAX, spent, nextRewardId,
   };
   if (typeof module !== 'undefined') module.exports = api;

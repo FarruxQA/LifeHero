@@ -25,6 +25,7 @@
     <section id="hero-card" class="card">
       <span id="combo" class="combo-badge" hidden></span>
       <div class="stage"><div id="avatar"></div><div id="sparks" aria-hidden="true"></div><div id="floats" aria-hidden="true"></div></div>
+      <p id="synergy" hidden></p>
       <p id="say" aria-live="polite"></p>
       <div class="hero-name">
         <h1 id="name"></h1>
@@ -95,7 +96,8 @@
           <div id="raid"></div>
         </div>
 
-        <div class="card"><h2><span data-icon="target"></span> Квесты дня</h2><ul id="quests"></ul></div>
+        <div class="card"><h2><span data-icon="target"></span> Квесты дня</h2><ul id="quests"></ul>
+          <div id="chest" hidden><button id="chest-open" type="button" class="primary">Открыть сундук</button><p id="chest-result" aria-live="polite"></p></div></div>
         <div class="card" id="boss-card">
           <h2><span data-icon="skull"></span> Босс дня</h2><div id="daily-boss"></div>
           <h2><span data-icon="boss"></span> Босс недели</h2><div id="boss"></div>
@@ -186,6 +188,16 @@
           <label class="file"><span data-icon="up"></span> Загрузить из файла<input id="import" type="file" accept=".json,application/json"></label>
         </div>
         <div class="card">
+          <h2>Поделиться и дуэль</h2>
+          <p class="muted">Дуэль без сервера: это дружеская игра на доверии.</p>
+          <button id="share-card" type="button">Скачать карточку героя</button>
+          <button id="duel-make" type="button">Вызвать на дуэль на 7 дней</button>
+          <input readonly id="duel-link" aria-label="Ссылка дуэли">
+          <input id="duel-in" aria-label="Ссылка дуэли соперника" placeholder="Вставь ссылку соперника">
+          <button id="duel-open" type="button">Принять дуэль</button>
+          <div id="duel-result" role="status"></div>
+        </div>
+        <div class="card">
           <h2>Правила</h2>
           <ul id="rules"></ul>
         </div>
@@ -200,6 +212,8 @@
   <script src="pixel.js"></script>
   <script src="avatar.js"></script>
   <script src="icons.js"></script>
+  <script src="share.js"></script>
+  <script src="duel.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

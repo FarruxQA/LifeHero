@@ -320,3 +320,19 @@ body.hc :focus-visible { outline-width: 3px; }
 .raid-hp::-webkit-progress-value, .raid-hp::-moz-progress-bar { transition: none; }
 #raid button { min-height: 44px; }
 #timer-block { margin: 0 0 var(--gap-in); }
+
+/* Часть 4: небо по часам, тряска крита, синергия, сундук */
+#avatar { position: relative; }
+#avatar::after { content: ""; position: absolute; inset: 0; border-radius: 14px; pointer-events: none; }
+body.sky-dawn #avatar::after { background: linear-gradient(180deg, rgba(255, 170, 120, .22), rgba(255, 220, 160, .08)); }
+body.sky-dusk #avatar::after { background: linear-gradient(180deg, rgba(255, 110, 90, .20), rgba(120, 70, 160, .18)); }
+body.sky-night #avatar::after { background: linear-gradient(180deg, rgba(20, 30, 90, .38), rgba(10, 10, 40, .30)); }
+@keyframes crit-shake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+#hero-card.crit-shake { animation: crit-shake .35s; }
+#hero-card.synergy { box-shadow: 0 0 0 2px var(--syn), 0 0 14px var(--syn); }
+#synergy { margin: 4px 0; text-align: center; font-weight: 600; color: var(--syn); }
+#chest { margin-top: 10px; }
+#chest button { min-height: 44px; min-width: 44px; width: 100%; }
+#chest-result { margin: 8px 0 0; text-align: center; font-weight: 600; }
+body.calm #hero-card.crit-shake { animation: none; }
+@media (prefers-reduced-motion: reduce) { #hero-card.crit-shake { animation: none; } }
