@@ -371,8 +371,8 @@
     const tale = last && G.expeditionTale(last);
     $('expeditions').replaceChildren(el('h3', { textContent: 'Вылазки' }),
       el('p', { className: 'muted', textContent: 'Одна в день. Монеты тратятся, опыт не растёт: вылазка — только забава.' }), group, b,
-      tale && el('div', { className: 'tale' }, el('h4', { textContent: `Последняя вылазка · ${tale.location.name}` }),
-        ...tale.lines.map((t) => el('p', { textContent: t })), el('p', { textContent: `Сувенир: ${tale.souvenir}` })),
+      tale ? el('div', { className: 'tale' }, el('h4', { textContent: `Последняя вылазка · ${tale.location.name}` }),
+        ...tale.lines.map((t) => el('p', { textContent: t })), el('p', { textContent: `Сувенир: ${tale.souvenir}` })) : '',
       el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => {
         const t = G.expeditionTale(x);
         return el('li', {}, ico(petInfo(x.petId).icon), ` ${x.date} · ${t.location.name} · ${t.souvenir}`);
