@@ -52,6 +52,7 @@ assert.deepStrictEqual(look, { style: 'classic', seed: 0, cls: 'coder', outfit: 
 assert.strictEqual(G.parseState(JSON.stringify({ log: [], look: { cls: 'god' } })).look.cls, 'universal');
 // стиль рисовки и номер лица: только из списка и в пределах
 const st = (look) => G.parseState(JSON.stringify({ log: [], look })).look;
+assert.strictEqual(st({ style: '3d' }).style, '3d');
 assert.deepStrictEqual([st({ style: 'peeps', seed: 42 }).style, st({ style: 'peeps', seed: 42 }).seed], ['peeps', 42]);
 assert.deepStrictEqual([st({ style: '<svg>', seed: -1 }).style, st({ style: 'x', seed: 1.5 }).seed, st({ seed: 99999 }).seed], ['classic', 0, 0]);
 assert.strictEqual(G.coins(full, ['pet-dragon']), 0);

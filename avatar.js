@@ -57,6 +57,14 @@
     if (craft >= 8) parts.push('<circle class="aura" cx="120" cy="140" r="98" fill="#ffd34d" opacity=".28"/>');
     if (bolt) parts.push(`<circle class="bolt" cx="120" cy="150" r="92" fill="none" stroke="${bolt}" stroke-width="4" stroke-dasharray="14 10"/>`);
     parts.push('<g class="breathe"><g class="hop">');
+    // 3D: готовый рендер KayKit из Blender для класса героя. cls проверен по списку в logic.js.
+    if (look.style === '3d') {
+      if (wings) parts.push(`<g class="wings" fill="${wings}" opacity=".9"><path d="M108 120 Q40 70 34 150 Q70 130 108 148 Z"/><path d="M132 120 Q200 70 206 150 Q170 130 132 148 Z"/></g>`);
+      parts.push(`<image href="img/3d/${look.cls}.webp" x="20" y="38" width="200" height="225"/>`);
+      if (levels >= 56) parts.push('<path d="M100 44 L104 16 L115 32 L124 10 L133 32 L144 16 L148 44 Z" fill="#ffd43b" stroke="#b78900" stroke-width="2"/>');
+      parts.push('</g></g>', PET(worn('pet')), kitten(Object.keys(today).length > 0));
+      return `<svg viewBox="0 0 240 270" role="group" aria-label="Твой персонаж и котёнок">${parts.join('')}</svg>`;
+    }
     if (wings) parts.push(`<g class="wings" fill="${wings}" opacity=".9"><path d="M108 140 Q40 90 34 170 Q70 150 108 168 Z"/><path d="M132 140 Q200 90 206 170 Q170 150 132 168 Z"/></g>`);
     if (cape) parts.push(`<path d="M${l + 6} 126 L${l - 26} 226 Q120 244 ${r + 26} 226 L${r - 6} 126 Z" fill="${cape}"/>`);
     // ноги и обувь

@@ -100,7 +100,7 @@
       b.setAttribute('aria-pressed', state.look.style === st.id);
       return b;
     }));
-    $('new-face').hidden = state.look.style === 'classic';
+    $('new-face').hidden = state.look.style === 'classic' || state.look.style === '3d';
     $('classes').replaceChildren(...G.LOOK.cls.map((c) => {
       const b = button(`${c.icon} ${c.name}`, () => { state.look.cls = c.id; save(); render(); });
       b.setAttribute('aria-pressed', state.look.cls === c.id);
@@ -256,7 +256,7 @@
     '🛡️ Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
     '🔥 Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают.',
     '🤝 Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
-    '🎨 Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT).',
+    '🎨 Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT); 3D-герои — KayKit Adventurers, Kay Lousberg (CC0).',
   ].map((text) => el('li', { textContent: text })));
 
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => show(b.dataset.tab);

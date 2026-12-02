@@ -34,6 +34,7 @@
       { id: 'classic', name: 'Классика' },
       { id: 'peeps', name: 'Open Peeps' },
       { id: 'adventurer', name: 'Adventurer' },
+      { id: '3d', name: '3D' },
     ],
     cls: [
       { id: 'coder', name: 'Кодер', icon: '💻', color: '#ff5c8a' },
