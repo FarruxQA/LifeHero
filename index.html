@@ -14,7 +14,7 @@
 </head>
 <body>
   <header>
-    <b>⚔️ LifeHero</b>
+    <b><span data-icon="sword"></span> LifeHero</b>
     <span class="chips">
       <span id="streak" class="chip" title="Серия активных дней"></span>
       <span id="coins" class="chip" title="Монеты"></span>
@@ -28,7 +28,7 @@
       <p id="say" aria-live="polite"></p>
       <div class="hero-name">
         <h1 id="name"></h1>
-        <button id="rename" class="ghost" aria-label="Переименовать героя">✏️</button>
+        <button id="rename" class="ghost" aria-label="Переименовать героя"><span data-icon="pencil"></span></button>
       </div>
       <p id="rank"></p>
       <div id="stats"></div>
@@ -38,25 +38,25 @@
 
     <div id="content">
       <nav aria-label="Разделы">
-        <button data-tab="today">🏠<span>Сегодня</span></button>
-        <button data-tab="tasks">📝<span>Задачи</span></button>
-        <button data-tab="studio">🎭<span>Студия</span></button>
-        <button data-tab="pets">🐾<span>Питомцы</span></button>
-        <button data-tab="more">📈<span>Ещё</span></button>
+        <button data-tab="today"><span data-icon="home"></span><span>Сегодня</span></button>
+        <button data-tab="tasks"><span data-icon="tasks"></span><span>Задачи</span></button>
+        <button data-tab="studio"><span data-icon="theater"></span><span>Студия</span></button>
+        <button data-tab="pets"><span data-icon="paw"></span><span>Питомцы</span></button>
+        <button data-tab="more"><span data-icon="chart"></span><span>Ещё</span></button>
       </nav>
       <p class="kbd muted">Клавиши: <kbd>N</kbd> новая запись, <kbd>T</kbd> таймер, <kbd>1</kbd>–<kbd>5</kbd> вкладки</p>
 
       <section data-page="today">
         <div id="onboard" class="card onboard" hidden></div>
         <div id="backup-nag" class="card nag" role="status" hidden>
-          <p><b>💾 Пора сделать резервную копию</b><br><span id="backup-nag-text" class="muted"></span></p>
+          <p><b><span data-icon="save"></span> Пора сделать резервную копию</b><br><span id="backup-nag-text" class="muted"></span></p>
           <div class="row-buttons">
             <button id="backup-now" type="button" class="primary">Скачать копию</button>
             <button id="backup-later" type="button" class="ghost">Позже</button>
           </div>
         </div>
         <div class="card" id="status-card">
-          <h2>📊 Статус дня</h2>
+          <h2><span data-icon="chart"></span> Статус дня</h2>
           <ul id="day-status" class="status-list"></ul>
         </div>
         <form id="add-form" class="card">
@@ -79,17 +79,17 @@
         </form>
 
         <div class="card" id="timer-card">
-          <h2>⏱️ Таймер фокуса</h2>
+          <h2><span data-icon="timer"></span> Таймер фокуса</h2>
           <p class="muted">Запусти, пока занимаешься. Минуты подставятся в форму. Таймер идёт и при закрытой вкладке.</p>
           <p id="timer-view" aria-live="off">00:00</p>
           <button id="timer-btn" type="button"></button>
           <button id="timer-cancel" type="button" class="ghost" hidden>Сбросить</button>
         </div>
 
-        <div class="card"><h2>🎯 Квесты дня</h2><ul id="quests"></ul></div>
+        <div class="card"><h2><span data-icon="target"></span> Квесты дня</h2><ul id="quests"></ul></div>
         <div class="card" id="boss-card">
-          <h2>👾 Босс дня</h2><div id="daily-boss"></div>
-          <h2>👹 Босс недели</h2><div id="boss"></div>
+          <h2><span data-icon="skull"></span> Босс дня</h2><div id="daily-boss"></div>
+          <h2><span data-icon="boss"></span> Босс недели</h2><div id="boss"></div>
         </div>
       </section>
 
@@ -109,12 +109,12 @@
         <div class="card studio">
           <div class="studio-preview"><div id="studio-avatar"></div></div>
           <div>
-            <h2>🎭 Студия героя</h2>
+            <h2><span data-icon="theater"></span> Студия героя</h2>
             <p class="muted">Всё бесплатно и сохраняется сразу. Облик не влияет на опыт: его дают только реальные дела.</p>
             <h3>Готовые образы</h3><div id="presets" class="chips"></div>
-            <button id="random-hero" type="button">🎲 Случайный герой</button>
+            <button id="random-hero" type="button"><span data-icon="dice"></span> Случайный герой</button>
             <h3>Стиль рисовки</h3><div id="styles" class="classes"></div>
-            <button id="new-face" type="button" hidden>🔄 Другое лицо</button>
+            <button id="new-face" type="button" hidden><span data-icon="refresh"></span> Другое лицо</button>
             <h3>Класс</h3><div id="classes" class="classes"></div>
             <div id="classic-only">
               <h3>Фигура</h3><div id="figures" class="classes"></div>
@@ -127,7 +127,7 @@
           </div>
         </div>
         <div class="card">
-          <h2>🛒 Магазин</h2>
+          <h2><span data-icon="cart"></span> Магазин</h2>
           <p class="muted">Монеты дают квесты, комбо, криты, награды и победы над боссами. Купить или начислить их нельзя.</p>
           <ul id="shop"></ul>
         </div>
@@ -135,13 +135,13 @@
 
       <section data-page="pets" hidden>
         <div class="card">
-          <h2>🐾 Питомник</h2>
+          <h2><span data-icon="paw"></span> Питомник</h2>
           <p class="muted">Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.</p>
           <div id="pet-grid" class="pet-grid"></div>
           <div id="expeditions"></div>
         </div>
         <div class="card">
-          <h2>🌟 Перки</h2>
+          <h2><span data-icon="star"></span> Перки</h2>
           <p class="muted" id="perk-info"></p>
           <div id="perk-grid" class="perk-grid"></div>
         </div>
@@ -151,7 +151,7 @@
         <div class="card"><h2>Опыт за 14 дней</h2><div id="chart"></div></div>
         <div class="card"><h2>Достижения</h2><ul id="awards"></ul></div>
         <div class="card">
-          <h2>⚙️ Настройки</h2>
+          <h2><span data-icon="gear"></span> Настройки</h2>
           <div id="settings"></div>
         </div>
         <div class="card"><h2>Дневник</h2><ul id="log"></ul></div>
@@ -159,8 +159,8 @@
           <h2>Резервная копия</h2>
           <p class="muted">Прогресс хранится только в этом браузере. Очистка данных сайта удалит его. Чтобы перенести героя между ПК и телефоном, сохрани файл здесь и загрузи на другом устройстве. Подходит и <code>character.json</code> из первой версии.</p>
           <p id="backup-info"></p>
-          <button id="export" type="button">⬇️ Сохранить в файл</button>
-          <label class="file">⬆️ Загрузить из файла<input id="import" type="file" accept=".json,application/json"></label>
+          <button id="export" type="button"><span data-icon="down"></span> Сохранить в файл</button>
+          <label class="file"><span data-icon="up"></span> Загрузить из файла<input id="import" type="file" accept=".json,application/json"></label>
         </div>
         <div class="card">
           <h2>Правила</h2>
@@ -176,6 +176,7 @@
   <script src="sound.js"></script>
   <script src="pixel.js"></script>
   <script src="avatar.js"></script>
+  <script src="icons.js"></script>
   <script src="app.js"></script>
   <script type="module" src="heads.js"></script>
 </body>

@@ -3,9 +3,9 @@
   'use strict';
 
   const CATS = {
-    'код':   { stat: 'Мастерство', icon: '💻', label: 'Код',   rate: 1.5, limit: 240, quest: 30 },
-    'учеба': { stat: 'Знания',     icon: '📚', label: 'Учёба', rate: 1.0, limit: 120, quest: 30 },
-    'спорт': { stat: 'Тело',       icon: '💪', label: 'Спорт', rate: 1.0, limit: 90,  quest: 20 },
+    'код':   { stat: 'Мастерство', icon: 'code', label: 'Код',   rate: 1.5, limit: 240, quest: 30 },
+    'учеба': { stat: 'Знания',     icon: 'book', label: 'Учёба', rate: 1.0, limit: 120, quest: 30 },
+    'спорт': { stat: 'Тело',       icon: 'muscle', label: 'Спорт', rate: 1.0, limit: 90,  quest: 20 },
   };
   const DONE_XP = 20, DONE_LIMIT = 3, DONE_MIN = 15, MAX_MIN = 480;
   const QUEST_COINS = 10, BOSS_COINS = 100, BOSS_HP = 800, AWARD_COINS = 50;
@@ -36,10 +36,10 @@
   // Одежда теперь бесплатная (см. LOOK). Монеты за снятые с продажи футболки возвращаются сами:
   // баланс считается из списка покупок, а неизвестные предметы при загрузке отбрасываются.
   const SHOP = [
-    { id: 'visor',        slot: 'face',  name: '🕶️ Кибер-визор',    price: 180, value: '#ff4fd8' },
-    { id: 'cape',         slot: 'cape',  name: '🦸 Плащ героя',     price: 250, value: '#8e4ec6' },
-    { id: 'wings',        slot: 'wings', name: '🔥 Крылья феникса', price: 400, value: '#ff8a3d' },
-    { id: 'aura-bolt',    slot: 'aura',  name: '⚡ Аура молний',    price: 500, value: '#4cc9ff' },
+    { id: 'visor',        slot: 'face',  name: 'Кибер-визор',    price: 180, value: '#ff4fd8' },
+    { id: 'cape',         slot: 'cape',  name: 'Плащ героя',     price: 250, value: '#8e4ec6' },
+    { id: 'wings',        slot: 'wings', name: 'Крылья феникса', price: 400, value: '#ff8a3d' },
+    { id: 'aura-bolt',    slot: 'aura',  name: 'Аура молний',    price: 500, value: '#4cc9ff' },
     { id: 'bg-night',     slot: 'bg',    name: 'Ночной город',     price: 120, value: 'night' },
     { id: 'bg-forest',    slot: 'bg',    name: 'Лес',              price: 120, value: 'forest' },
     { id: 'bg-space',     slot: 'bg',    name: 'Космос',           price: 300, value: 'space' },
@@ -47,19 +47,19 @@
 
   // Питомцы: бонус записывается в запись (entry.pet) и не действует задним числом.
   const PETS = [
-    { id: 'kitten',      name: 'Котёнок-хакер',      icon: '🐱', price: 0,    bonus: { xp: { 'код': 0.10 } },   text: '+10% XP к «Код»' },
-    { id: 'cyberowl',    name: 'Кибер-сова',         icon: '🦉', price: 150,  bonus: { xp: { 'учеба': 0.15 } }, text: '+15% XP к «Учёба»' },
-    { id: 'firefox',     name: 'Огненный лис',       icon: '🦊', price: 250,  bonus: { xp: { 'спорт': 0.15 } }, text: '+15% XP к «Спорт»' },
-    { id: 'robodog',     name: 'Робо-пёс',           icon: '🐶', price: 400,  bonus: { questCoins: 0.20 },      text: '+20% монет за квесты дня' },
-    { id: 'focusdragon', name: 'Дракончик фокуса',   icon: '🐉', price: 650,  bonus: { bossDamage: 0.15, crit: 0.10 }, text: '+15% урона по боссам, +10% к шансу крита' },
-    { id: 'axolotl',     name: 'Звёздный аксолотль', icon: '🌟', price: 1000, unlockStreak: AXOLOTL_STREAK, bonus: { xpAll: 0.10, freezes: 1 }, text: '+10% XP ко всему, +1 заморозка серии в неделю' },
+    { id: 'kitten',      name: 'Котёнок-хакер',      icon: 'kitten', price: 0,    bonus: { xp: { 'код': 0.10 } },   text: '+10% XP к «Код»' },
+    { id: 'cyberowl',    name: 'Кибер-сова',         icon: 'owl', price: 150,  bonus: { xp: { 'учеба': 0.15 } }, text: '+15% XP к «Учёба»' },
+    { id: 'firefox',     name: 'Огненный лис',       icon: 'fox', price: 250,  bonus: { xp: { 'спорт': 0.15 } }, text: '+15% XP к «Спорт»' },
+    { id: 'robodog',     name: 'Робо-пёс',           icon: 'dog', price: 400,  bonus: { questCoins: 0.20 },      text: '+20% монет за квесты дня' },
+    { id: 'focusdragon', name: 'Дракончик фокуса',   icon: 'dragon', price: 650,  bonus: { bossDamage: 0.15, crit: 0.10 }, text: '+15% урона по боссам, +10% к шансу крита' },
+    { id: 'axolotl',     name: 'Звёздный аксолотль', icon: 'axolotl', price: 1000, unlockStreak: AXOLOTL_STREAK, bonus: { xpAll: 0.10, freezes: 1 }, text: '+10% XP ко всему, +1 заморозка серии в неделю' },
   ];
   const PERKS = [
-    { id: 'focus',    name: 'Фокус',         icon: '🎯', text: '+5% XP ко всему',             bonus: { xpAll: 0.05 } },
-    { id: 'merchant', name: 'Торговец',      icon: '💰', text: '+10% монет за квесты дня',    bonus: { questCoins: 0.10 } },
-    { id: 'lucky',    name: 'Везунчик',      icon: '🍀', text: '+5% к шансу крита',            bonus: { crit: 0.05 } },
-    { id: 'slayer',   name: 'Охотник',       icon: '⚔️', text: '+10% урона по боссам',         bonus: { bossDamage: 0.10 } },
-    { id: 'iron',     name: 'Железная воля', icon: '🧊', text: '+1 заморозка серии в неделю',  bonus: { freezes: 1 } },
+    { id: 'focus',    name: 'Фокус',         icon: 'target', text: '+5% XP ко всему',             bonus: { xpAll: 0.05 } },
+    { id: 'merchant', name: 'Торговец',      icon: 'bag', text: '+10% монет за квесты дня',    bonus: { questCoins: 0.10 } },
+    { id: 'lucky',    name: 'Везунчик',      icon: 'clover', text: '+5% к шансу крита',            bonus: { crit: 0.05 } },
+    { id: 'slayer',   name: 'Охотник',       icon: 'sword', text: '+10% урона по боссам',         bonus: { bossDamage: 0.10 } },
+    { id: 'iron',     name: 'Железная воля', icon: 'ice', text: '+1 заморозка серии в неделю',  bonus: { freezes: 1 } },
   ];
   const PET_BY = Object.fromEntries(PETS.map((p) => [p.id, p]));
   const PERK_BY = Object.fromEntries(PERKS.map((p) => [p.id, p]));
@@ -74,10 +74,10 @@
       { id: '3d', name: '3D' },
     ],
     cls: [
-      { id: 'coder', name: 'Кодер', icon: '💻', color: '#ff5c8a' },
-      { id: 'scholar', name: 'Учёный', icon: '📚', color: '#4cc9ff' },
-      { id: 'athlete', name: 'Атлет', icon: '💪', color: '#35c98e' },
-      { id: 'universal', name: 'Универсал', icon: '🌟', color: '#ffcf33' },
+      { id: 'coder', name: 'Кодер', icon: 'code', color: '#ff5c8a' },
+      { id: 'scholar', name: 'Учёный', icon: 'book', color: '#4cc9ff' },
+      { id: 'athlete', name: 'Атлет', icon: 'muscle', color: '#35c98e' },
+      { id: 'universal', name: 'Универсал', icon: 'star', color: '#ffcf33' },
     ],
     outfit: [['#3e7bfa', 'синий'], ['#30a46c', 'зелёный'], ['#e5484d', 'красный'], ['#f5a524', 'оранжевый'],
       ['#d64fbf', 'розовый'], ['#14b8c4', 'бирюзовый'], ['#24262d', 'чёрный'], ['#eef0f7', 'белый']],
@@ -299,15 +299,15 @@
     const totalXp = Object.values(xp).reduce((a, b) => a + b, 0);
 
     const awards = [
-      ['first', '🌱', 'Первый шаг', 'Сделать первую запись', Object.keys(days).length > 0],
-      ['task10', '✅', 'Делатель', '10 законченных задач', doneCount >= 10],
-      ['streak3', '🔥', 'Разогрев', 'Серия из 3 активных дней', streak.best >= 3],
-      ['streak7', '⚡', 'Неделя силы', 'Серия из 7 активных дней', streak.best >= 7],
-      ['streak30', '🏔️', 'Железная воля', 'Серия из 30 активных дней', streak.best >= 30],
-      ['full', '🌟', 'Гармония', 'Все квесты за один день', fullDays > 0],
-      ['boss', '⚔️', 'Победитель', 'Одолеть босса недели', bosses > 0],
-      ['xp1000', '💎', 'Тысяча', '1000 XP всего', totalXp >= 1000],
-      ['code10', '🧙', 'Кодер', 'Мастерство 10 уровня', stats['код'].level >= 10],
+      ['first', 'sprout', 'Первый шаг', 'Сделать первую запись', Object.keys(days).length > 0],
+      ['task10', 'check', 'Делатель', '10 законченных задач', doneCount >= 10],
+      ['streak3', 'flame', 'Разогрев', 'Серия из 3 активных дней', streak.best >= 3],
+      ['streak7', 'bolt', 'Неделя силы', 'Серия из 7 активных дней', streak.best >= 7],
+      ['streak30', 'mountain', 'Железная воля', 'Серия из 30 активных дней', streak.best >= 30],
+      ['full', 'star', 'Гармония', 'Все квесты за один день', fullDays > 0],
+      ['boss', 'sword', 'Победитель', 'Одолеть босса недели', bosses > 0],
+      ['xp1000', 'gem', 'Тысяча', '1000 XP всего', totalXp >= 1000],
+      ['code10', 'code', 'Кодер', 'Мастерство 10 уровня', stats['код'].level >= 10],
     ].map(([id, icon, name, hint, got]) => ({ id, icon, name, hint, got }));
 
     const coinsEarned = questCoins + comboCoins + critCoins + bossDayCoins + bosses * BOSS_COINS

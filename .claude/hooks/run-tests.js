@@ -1,4 +1,4 @@
-// PostToolUse-хук: после правки logic.js или test.js запускает node test.js.
+// PostToolUse-хук: после правки logic.js, test.js, sw.js или index.html запускает node test.js.
 // Читает JSON события из stdin; для остальных файлов молчит.
 const { execFileSync } = require('child_process');
 const path = require('path');
@@ -12,7 +12,7 @@ process.stdin.on('end', () => {
     const input = event.tool_input || {};
     file = input.file_path || (Array.isArray(input.edits) ? input.file_path : '') || '';
   } catch { return; }
-  if (!/(^|[\\/])(logic|test)\.js$/.test(file)) return;
+  if (!/(^|[\\/])((logic|test|sw|app|icons)\.js|index\.html)$/.test(file)) return;
   const root = path.resolve(__dirname, '..', '..');
   try {
     const out = execFileSync(process.execPath, ['test.js'], { cwd: root, encoding: 'utf8', timeout: 60000 });

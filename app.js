@@ -38,6 +38,8 @@
     node.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
     return node;
   }
+  // Иконка: innerHTML получает только константы из icons.js, неизвестное имя даёт ''.
+  const ico = (name) => { const s = el('span'); s.innerHTML = Icons.svg(name); return s; };
   const button = (text, onclick, cls = '') => el('button', { type: 'button', textContent: text, onclick, className: cls });
   const pressed = (node, on) => { node.setAttribute('aria-pressed', on); return node; };
   const bar = (value, max, label) => el('progress', { value: Math.min(value, max), max, ariaLabel: label });
@@ -93,18 +95,18 @@
     const lim = G.limitFor ? G.limitFor(entry.category, entry.date) : G.CATS[entry.category].limit;
     if (used > lim) lines.push(`Дневной лимит ${lim} мин: лишнее не даёт опыта`);
     if (dup) lines.push('Похожая запись уже учтена сегодня — бонус за задачу не удваивается, чтобы прогресс оставался честным.');
-    if (crit) lines.push(`💥 Критический успех! +${G.CRIT_COINS} монет`);
-    if (entry.date === today() && after.combo.today >= 2) lines.push(`⚡ Комбо ×${after.combo.today}`);
-    if (levelUp) lines.push(`🎉 ${stat}: уровень ${now.level}`);
-    if (after.title !== before.title) lines.push(`👑 Новое звание: ${after.title}`);
-    if (after.dailyBoss.defeated && !before.dailyBoss.defeated) lines.push(`👾 Босс дня побеждён! +${G.DAILY_BOSS_COINS} монет`);
-    if (after.boss.defeated && !before.boss.defeated) lines.push(`👹 Босс недели побеждён! +${G.BOSS_COINS} монет`);
-    for (const a of after.awards) if (a.got && !before.awards.find((x) => x.id === a.id).got) lines.push(`${a.icon} Награда «${a.name}»`);
-    if (coins > 0) lines.push(`🪙 +${coins} монет`);
+    if (crit) lines.push(`Критический успех! +${G.CRIT_COINS} монет`);
+    if (entry.date === today() && after.combo.today >= 2) lines.push(`Комбо ×${after.combo.today}`);
+    if (levelUp) lines.push(`${stat}: уровень ${now.level}`);
+    if (after.title !== before.title) lines.push(`Новое звание: ${after.title}`);
+    if (after.dailyBoss.defeated && !before.dailyBoss.defeated) lines.push(`Босс дня побеждён! +${G.DAILY_BOSS_COINS} монет`);
+    if (after.boss.defeated && !before.boss.defeated) lines.push(`Босс недели побеждён! +${G.BOSS_COINS} монет`);
+    for (const a of after.awards) if (a.got && !before.awards.find((x) => x.id === a.id).got) lines.push(`Награда «${a.name}»`);
+    if (coins > 0) lines.push(`+${coins} монет`);
     toast(lines.join('\n'));
 
     floatNum(`+${fmt(xp)} XP`, 'xp');
-    if (coins > 0) floatNum(`+${coins} 🪙`, crit ? 'crit' : 'coin', 250);
+    if (coins > 0) floatNum(`+${coins} монет`, crit ? 'crit' : 'coin', 250);
     if (levelUp) { sfx('levelup', [40, 60, 80]); setMood('celebrate', 3500); }
     else if (crit) { sfx('crit', [30, 40, 30]); setMood('happy', 2500); }
     else { sfx('done', 25); setMood('happy', 2500); }
@@ -146,17 +148,17 @@
 
   function renderHero(s) {
     $('avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // только константы, числа и проверенные значения
-    const phrase = `${petInfo(state.pet).icon} ${G.coach(s, state.log, today())}`;
+    const phrase = G.coach(s, state.log, today());
     if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
     const ch = G.chapter ? G.chapter(state.log, today()) : null;
     $('rank').textContent = `${s.title}${ch ? ` · Глава ${ch.num} «${ch.name}», неделя ${ch.week}/4` : ''} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
-    $('streak').textContent = `🔥 ${s.streak.current}`;
-    $('coins').textContent = `🪙 ${G.coins(s, state.owned, state.expeditions || [])}`;
+    $('streak').replaceChildren(ico('flame'), ' ' + s.streak.current);
+    $('coins').replaceChildren(ico('coin'), ' ' + G.coins(s, state.owned, state.expeditions || []));
     $('combo').hidden = s.combo.today < 2;
-    $('combo').textContent = `⚡ Комбо ×${s.combo.today}`;
+    $('combo').replaceChildren(ico('bolt'), ` Комбо ×${s.combo.today}`);
     $('stats').replaceChildren(...Object.entries(s.stats).map(([id, v]) => el('div', { className: 'stat' },
-      el('div', {}, el('b', { textContent: `${G.CATS[id].icon} ${G.CATS[id].stat} · ур. ${v.level}` }),
+      el('div', {}, el('b', {}, ico(G.CATS[id].icon), ` ${G.CATS[id].stat} · ур. ${v.level}`),
         el('small', { textContent: `ещё ${fmt(v.left)} XP` })),
       bar(v.into, v.need, `${G.CATS[id].stat}: прогресс уровня`))));
     const p = petInfo(state.pet);
@@ -165,9 +167,9 @@
       const perk = G.PERKS.find((x) => x.id === chosen.id);
       if (perk) buffs.push([perk.icon, `${perk.name}: ${perk.text}`]);
     }
-    if (s.combo.today >= 2) buffs.push(['⚡', `Комбо ×${s.combo.today}: +${s.combo.coinsToday} монет сегодня`]);
-    if (s.freezesUsed) buffs.push(['🧊', `Заморозки спасли серию: ${s.freezesUsed} раз`]);
-    $('buffs').replaceChildren(...buffs.map(([icon, text]) => el('li', { className: 'buff' }, el('span', { textContent: icon }), el('span', { textContent: text }))));
+    if (s.combo.today >= 2) buffs.push(['bolt', `Комбо ×${s.combo.today}: +${s.combo.coinsToday} монет сегодня`]);
+    if (s.freezesUsed) buffs.push(['ice', `Заморозки спасли серию: ${s.freezesUsed} раз`]);
+    $('buffs').replaceChildren(...buffs.map(([icon, text]) => el('li', { className: 'buff' }, ico(icon), el('span', { textContent: text }))));
   }
 
   function bossBlock(box, b, text) {
@@ -179,21 +181,21 @@
     $('quests').replaceChildren(...Object.entries(G.CATS).map(([id, c]) => {
       const m = s.today[id]?.minutes || 0;
       return el('li', { className: m >= c.quest ? 'got' : '' },
-        el('div', {}, el('b', { textContent: `${m >= c.quest ? '✅' : c.icon} ${c.label}: ${c.quest} мин` }),
-          el('small', { textContent: `${Math.min(m, c.quest)}/${c.quest} · 🪙 ${G.QUEST_COINS}+` })),
+        el('div', {}, el('b', {}, ico(m >= c.quest ? 'check' : c.icon), ` ${c.label}: ${c.quest} мин`),
+          el('small', {}, `${Math.min(m, c.quest)}/${c.quest} · `, ico('coin'), ` ${G.QUEST_COINS}+`)),
         bar(m, c.quest, `Квест «${c.label}»`));
     }));
     const d = s.dailyBoss, w = s.boss;
-    bossBlock($('daily-boss'), d, d.defeated ? `🏆 Побеждён! +${G.DAILY_BOSS_COINS} монет` : `Осталось ${fmt(d.hp - d.damage)} из ${d.hp}. Каждый XP за сегодня — удар.`);
-    bossBlock($('boss'), w, w.defeated ? `🏆 Побеждён! +${G.BOSS_COINS} монет` : `Осталось ${fmt(w.hp - w.damage)} из ${w.hp}. Каждый XP за эту неделю — удар.`);
+    bossBlock($('daily-boss'), d, d.defeated ? `Побеждён! +${G.DAILY_BOSS_COINS} монет` : `Осталось ${fmt(d.hp - d.damage)} из ${d.hp}. Каждый XP за сегодня — удар.`);
+    bossBlock($('boss'), w, w.defeated ? `Побеждён! +${G.BOSS_COINS} монет` : `Осталось ${fmt(w.hp - w.damage)} из ${w.hp}. Каждый XP за эту неделю — удар.`);
     const th = s.bossTheme ?? null;
     if (th) $('boss').append(el('p', { className: 'muted', textContent: `${th.name}: ${th.cat && G.CATS[th.cat] ? `+10% урона от «${G.CATS[th.cat].label}»` : 'все категории ровно'}` }));
   }
 
   function renderTasks() {
     $('tasks').replaceChildren(...(state.tasks.length ? state.tasks.map((t) => el('li', { className: 'row' },
-      el('span', {}, el('b', { textContent: `${G.CATS[t.category].icon} ${t.text}` }),
-        t.when ? el('small', { className: 'when', textContent: `⏰ ${t.when}` }) : null),
+      el('span', {}, el('b', {}, ico(G.CATS[t.category].icon), ' ' + t.text),
+        t.when ? el('small', { className: 'when' }, ico('timer'), ' ' + t.when) : null),
       el('span', { className: 'actions' },
         button('Выполнено', () => {
           pendingTask = t.id;
@@ -224,7 +226,7 @@
     }));
     const recent = state.log.map((e, i) => [e, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).slice(0, 50);
     $('log').replaceChildren(...(recent.length ? recent.map(([e, i]) => el('li', { className: 'row' },
-      el('span', {}, el('b', { textContent: `${G.CATS[e.category].icon} ${e.minutes} мин${e.done ? ' ✅' : ''}${e.pet ? ' ' + petInfo(e.pet).icon : ''}` }),
+      el('span', {}, el('b', {}, ico(G.CATS[e.category].icon), ` ${e.minutes} мин`, ...(e.done ? [' ', ico('check')] : []), ...(e.pet ? [' ', ico(petInfo(e.pet).icon)] : [])),
         el('small', { textContent: ` ${e.date}${e.note ? ' · ' + e.note : ''}` })),
       button('✕', () => {
         if (!confirm('Удалить эту запись? Опыт и монеты пересчитаются.')) return;
@@ -250,7 +252,7 @@
           if (on) delete state.equipped[item.slot]; else state.equipped[item.slot] = item.id;
           save(); render();
         })
-        : button(`Купить · 🪙 ${item.price}`, () => {
+        : button('Купить · ', () => {
           if (!buy(item.id, item.price, s)) return;
           state.equipped[item.slot] = item.id;
           save(); render();
@@ -258,6 +260,7 @@
           sfx('done', 20);
           celebrate(20, '#ffd34d');
         }, 'primary');
+      if (!owned) action.append(ico('coin'), ` ${item.price}`);
       if (!owned && balance < item.price) action.disabled = true;
       return el('li', { className: 'row' }, el('span', { textContent: item.name }), action);
     }));
@@ -275,11 +278,11 @@
 
   // Студия героя: живой предпросмотр и все параметры облика.
   const PRESETS = [
-    { name: '💻 Ночной кодер', look: { style: 'classic', cls: 'coder', figure: 'slim', hairStyle: 'spiky', outfit: '#24262d', hair: '#1b1d26', skin: '#e2a77a' } },
-    { name: '📚 Отличница', look: { style: 'classic', cls: 'scholar', figure: 'standard', hairStyle: 'bun', outfit: '#3e7bfa', hair: '#b5502b', skin: '#f6cba5' } },
-    { name: '💪 Атлет', look: { style: 'classic', cls: 'athlete', figure: 'broad', hairStyle: 'short', outfit: '#e5484d', hair: '#4a2f22', skin: '#b97a4f' } },
-    { name: '🛡️ Рыцарь 3D', look: { style: '3d', cls: 'universal' } },
-    { name: '🎨 Мультяшка', look: { style: 'adventurer', cls: 'universal', hair: '#ff5c8a', skin: '#f6cba5' } },
+    { name: 'Ночной кодер', look: { style: 'classic', cls: 'coder', figure: 'slim', hairStyle: 'spiky', outfit: '#24262d', hair: '#1b1d26', skin: '#e2a77a' } },
+    { name: 'Отличница', look: { style: 'classic', cls: 'scholar', figure: 'standard', hairStyle: 'bun', outfit: '#3e7bfa', hair: '#b5502b', skin: '#f6cba5' } },
+    { name: 'Атлет', look: { style: 'classic', cls: 'athlete', figure: 'broad', hairStyle: 'short', outfit: '#e5484d', hair: '#4a2f22', skin: '#b97a4f' } },
+    { name: 'Рыцарь 3D', look: { style: '3d', cls: 'universal' } },
+    { name: 'Мультяшка', look: { style: 'adventurer', cls: 'universal', hair: '#ff5c8a', skin: '#f6cba5' } },
   ];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   function setLook(patch) {
@@ -288,7 +291,11 @@
     sfx('click', 10);
   }
   function optionRow(box, items, key, label = (x) => x[1], value = (x) => x[0]) {
-    $(box).replaceChildren(...items.map((x) => pressed(button(label(x), () => setLook({ [key]: value(x) })), state.look[key] === value(x))));
+    $(box).replaceChildren(...items.map((x) => {
+      const node = button(label(x), () => setLook({ [key]: value(x) }));
+      if (x.icon) node.prepend(ico(x.icon), ' ');
+      return pressed(node, state.look[key] === value(x));
+    }));
   }
 
   function renderStudio(s) {
@@ -296,7 +303,7 @@
     $('presets').replaceChildren(...PRESETS.map((p) => button(p.name, () => setLook(p.look))));
     optionRow('styles', G.LOOK.style, 'style', (x) => x.name, (x) => x.id);
     $('new-face').hidden = state.look.style === 'classic' || state.look.style === '3d';
-    optionRow('classes', G.LOOK.cls, 'cls', (x) => `${x.icon} ${x.name}`, (x) => x.id);
+    optionRow('classes', G.LOOK.cls, 'cls', (x) => x.name, (x) => x.id);
     $('classic-only').hidden = state.look.style !== 'classic';
     optionRow('figures', G.LOOK.figure, 'figure');
     optionRow('hairstyles', G.LOOK.hairStyle, 'hairStyle');
@@ -328,8 +335,8 @@
     b.disabled = sent || balance < cost;
     $('expeditions').replaceChildren(el('h3', { textContent: 'Вылазки' }),
       el('p', { className: 'muted', textContent: 'Одна в день. Монеты тратятся, опыт не растёт: вылазка — только забава.' }), b,
-      el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => el('li', {
-        textContent: `${x.date} · ${petInfo(x.pet).icon} ${G.expeditionFind ? G.expeditionFind(x) : ''}` }))));
+      el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => el('li', {},
+        ico(petInfo(x.pet).icon), ` ${x.date} · ${G.expeditionFind ? G.expeditionFind(x) : ''}`))));
   }
 
   function renderPets(s) {
@@ -339,25 +346,27 @@
       const active = state.pet === p.id;
       const art = el('div', {});
       art.innerHTML = petSvg(p.id, active ? petState(s) : 'idle'); // только константы
-      const how = p.unlockStreak ? `🪙 ${p.price} или серия ${p.unlockStreak} дней` : `🪙 ${p.price}`;
+      const how = p.unlockStreak ? ` ${p.price} или серия ${p.unlockStreak} дней` : ` ${p.price}`;
       const action = has
-        ? button(active ? '✅ Активен' : 'Выбрать', () => {
+        ? button(active ? 'Активен' : 'Выбрать', () => {
           state.pet = p.id;
           save(); render();
           sfx(`pet:${p.id}`, 15);
-          toast(`${p.icon} ${p.name} теперь с тобой. Бонус: ${p.text}`);
+          toast(`${p.name} теперь с тобой. Бонус: ${p.text}`);
         }, active ? '' : 'primary')
-        : button(`Открыть · ${how}`, () => {
+        : button('Открыть · ', () => {
           if (!buy(p.id, p.price, s)) return;
           state.pet = p.id;
           save(); render();
           sfx(`pet:${p.id}`, [20, 40, 20]);
           celebrate(24, '#ffd34d');
-          toast(`${p.icon} ${p.name} в твоей команде!`);
+          toast(`${p.name} в твоей команде!`);
         }, 'primary');
+      if (has && active) action.prepend(ico('check'), ' ');
+      if (!has) action.append(ico('coin'), how);
       if (!has && balance < p.price) action.disabled = true;
       const card = el('div', { className: `pet-card${has ? '' : ' locked'}` }, art,
-        el('b', { textContent: `${p.icon} ${p.name}` }), el('small', { textContent: p.text }), action);
+        el('b', {}, ico(p.icon), ' ' + p.name), el('small', { textContent: p.text }), action);
       card.setAttribute('aria-pressed', active);
       return card;
     }));
@@ -369,7 +378,7 @@
     $('perk-grid').replaceChildren(...G.PERKS.map((perk) => {
       const taken = state.perks.some((x) => x.id === perk.id);
       const b = pressed(el('button', { type: 'button', className: 'perk' },
-        el('b', { textContent: `${perk.icon} ${perk.name}` }), el('small', { textContent: perk.text })), taken);
+        el('b', {}, ico(perk.icon), ' ' + perk.name), el('small', { textContent: perk.text })), taken);
       b.disabled = !taken && pts.free < 1;
       b.onclick = () => {
         if (taken || pts.free < 1) return;
@@ -377,7 +386,7 @@
         state.perks.push({ id: perk.id, date: today() });
         save(); render();
         sfx('levelup', 30);
-        toast(`${perk.icon} Перк «${perk.name}» открыт`);
+        toast(`Перк «${perk.name}» открыт`);
       };
       return b;
     }));
@@ -385,12 +394,12 @@
 
   function renderAwards(s) {
     $('awards').replaceChildren(...s.awards.map((a) => el('li', { className: `row ${a.got ? 'got' : 'locked'}` },
-      el('span', {}, el('b', { textContent: `${a.got ? a.icon : '🔒'} ${a.name}` }), el('small', { textContent: ` ${a.hint}` })),
-      el('small', { textContent: `🪙 ${G.AWARD_COINS}` }))));
+      el('span', {}, el('b', {}, ico(a.got ? a.icon : 'lock'), ' ' + a.name), el('small', { textContent: ` ${a.hint}` })),
+      el('small', {}, ico('coin'), ' ' + G.AWARD_COINS))));
   }
 
   function renderSettings() {
-    const row = (label, key, on) => {
+    const row = (label, key, on, icon) => {
       const sw = el('button', { type: 'button', className: 'switch' });   // ползунок рисует CSS
       sw.setAttribute('aria-label', label);
       sw.setAttribute('role', 'switch');
@@ -400,12 +409,12 @@
         applySettings(); save(); render();
         sfx('click', 10);
       };
-      return el('div', { className: 'settings-row' }, el('span', { textContent: label }), sw);
+      return el('div', { className: 'settings-row' }, el('span', {}, ico(icon), ' ' + label), sw);
     };
     $('settings').replaceChildren(
-      row('🔊 Звуки', 'sound', state.settings.sound),
-      row('📳 Вибрация на телефоне', 'vibrate', state.settings.vibrate),
-      row('☀️ Светлая тема', 'theme', state.settings.theme === 'light'));
+      row('Звуки', 'sound', state.settings.sound, 'sound'),
+      row('Вибрация на телефоне', 'vibrate', state.settings.vibrate, 'vibrate'),
+      row('Светлая тема', 'theme', state.settings.theme === 'light', 'sun'));
   }
 
   // Резервная копия: дата последней и мягкое напоминание раз в две недели.
@@ -428,14 +437,14 @@
     const st = G.dayStatus(s, today(), state.log);
     const items = Object.entries(G.CATS).map(([id, c]) => {
       const x = st.cats[id];
-      return [`${c.icon} ${c.label}`, x.minutesLeft ? `ещё ${x.minutesLeft} мин дадут опыт · бонус задачи ×${x.doneLeft}` : `лимит на сегодня набран · бонус задачи ×${x.doneLeft}`];
+      return [c.icon, c.label, x.minutesLeft ? `ещё ${x.minutesLeft} мин дадут опыт · бонус задачи ×${x.doneLeft}` : `лимит на сегодня набран · бонус задачи ×${x.doneLeft}`];
     });
-    items.push(['⚡ Комбо', st.comboLeft
-      ? (st.nextCombo ? `следующее дело от 15 мин: +${st.nextCombo} 🪙 (осталось ${st.comboLeft})` : `начнётся со второго дела от 15 мин`)
+    items.push(['bolt', 'Комбо', st.comboLeft
+      ? (st.nextCombo ? `следующее дело от 15 мин: +${st.nextCombo} монет (осталось ${st.comboLeft})` : `начнётся со второго дела от 15 мин`)
       : 'максимум на сегодня набран']);
-    items.push(['💥 Криты', st.critsLeft ? `доступно ещё ${st.critsLeft} · шанс у дела от 15 мин` : 'на сегодня все']);
-    items.push(['👾 Босс дня', s.dailyBoss.defeated ? 'побеждён' : `осталось ${fmt(s.dailyBoss.hp - s.dailyBoss.damage)} XP`]);
-    $('day-status').replaceChildren(...items.map(([a, b]) => el('li', {}, el('b', { textContent: a }), el('small', { textContent: b }))));
+    items.push(['crit', 'Криты', st.critsLeft ? `доступно ещё ${st.critsLeft} · шанс у дела от 15 мин` : 'на сегодня все']);
+    items.push(['skull', 'Босс дня', s.dailyBoss.defeated ? 'побеждён' : `осталось ${fmt(s.dailyBoss.hp - s.dailyBoss.damage)} XP`]);
+    $('day-status').replaceChildren(...items.map(([i, label, text]) => el('li', {}, el('b', {}, ico(i), ' ' + label), el('small', { textContent: text }))));
   }
 
   // Быстрый старт для нового игрока: герой, первая задача, таймер.
@@ -454,12 +463,16 @@
     if (onboardStep === 0) {
       const name = el('input', { maxLength: 24, value: state.name === 'Герой' ? '' : state.name, placeholder: 'Имя героя' });
       name.setAttribute('aria-label', 'Имя героя');
-      const classes = el('div', { className: 'classes' }, ...G.LOOK.cls.map((c) => pressed(button(`${c.icon} ${c.name}`, () => {
-        state.look.cls = c.id;
-        if (name.value.trim()) state.name = name.value.trim().slice(0, 24);
-        save(); render();
-      }), state.look.cls === c.id)));
-      box.replaceChildren(steps, el('h2', { textContent: '🚀 Быстрый старт · шаг 1 из 3' }),
+      const classes = el('div', { className: 'classes' }, ...G.LOOK.cls.map((c) => {
+        const b = button(c.name, () => {
+          state.look.cls = c.id;
+          if (name.value.trim()) state.name = name.value.trim().slice(0, 24);
+          save(); render();
+        });
+        b.prepend(ico(c.icon), ' ');
+        return pressed(b, state.look.cls === c.id);
+      }));
+      box.replaceChildren(steps, el('h2', {}, ico('rocket'), ' Быстрый старт · шаг 1 из 3'),
         el('p', { className: 'muted', textContent: 'Как зовут героя и чем он занимается? Облик потом можно поменять в Студии.' }),
         name, classes,
         el('div', { className: 'row-buttons' }, button('Дальше', () => {
@@ -469,9 +482,9 @@
     } else if (onboardStep === 1) {
       const text = el('input', { maxLength: 200, placeholder: 'Например: 30 минут на курс по JavaScript' });
       text.setAttribute('aria-label', 'Первая задача');
-      const cat = el('select', {}, ...Object.entries(G.CATS).map(([id, c]) => el('option', { value: id, textContent: `${c.icon} ${c.label}` })));
+      const cat = el('select', {}, ...Object.entries(G.CATS).map(([id, c]) => el('option', { value: id, textContent: c.label })));
       cat.setAttribute('aria-label', 'Категория');
-      box.replaceChildren(steps, el('h2', { textContent: '📝 Шаг 2 из 3 · первая задача' }),
+      box.replaceChildren(steps, el('h2', {}, ico('tasks'), ' Шаг 2 из 3 · первая задача'),
         el('p', { className: 'muted', textContent: 'Выбери одно маленькое дело на сегодня. Чем проще, тем легче начать.' }),
         cat, text,
         el('div', { className: 'row-buttons' }, button('Дальше', () => {
@@ -482,11 +495,11 @@
           onboardStep = 2; save(); render();
         }, 'primary'), skip));
     } else {
-      box.replaceChildren(steps, el('h2', { textContent: '⏱️ Шаг 3 из 3 · начни прямо сейчас' }),
+      box.replaceChildren(steps, el('h2', {}, ico('timer'), ' Шаг 3 из 3 · начни прямо сейчас'),
         el('p', { className: 'muted', textContent: `Запусти таймер и займись делом. Когда остановишь, минуты сами подставятся в форму, а ${petInfo(state.pet).name.toLowerCase()} проснётся.` }),
-        el('div', { className: 'row-buttons' }, button(`▶️ Старт · ${G.CATS[category].label}`, () => {
+        el('div', { className: 'row-buttons' }, button(`Старт · ${G.CATS[category].label}`, () => {
           if (!state.timer) toggleTimer();
-          finishOnboarding('Таймер идёт. Удачи! 💪');
+          finishOnboarding('Таймер идёт. Удачи!');
         }, 'primary'), button('Начну позже', () => finishOnboarding(), 'ghost')));
     }
   }
@@ -530,22 +543,22 @@
 
   for (const [id, c] of Object.entries(G.CATS)) {
     const input = el('input', { type: 'radio', name: 'cat', value: id, checked: id === category, onchange: () => selectCat(id) });
-    $('cats').append(el('label', {}, input, el('span', { textContent: `${c.icon} ${c.label}` })));
-    $('task-cat').append(el('option', { value: id, textContent: `${c.icon} ${c.label}` }));
+    $('cats').append(el('label', {}, input, el('span', {}, ico(c.icon), ' ' + c.label)));
+    $('task-cat').append(el('option', { value: id, textContent: c.label }));
   }
   // Правила перерисовываются в render(): лимиты зависят от даты (с релиза 3.0 у спорта 90 минут).
   function renderRules() {
   $('rules').replaceChildren(...[
-    ...Object.values(G.CATS).map((c) => `${c.icon} ${c.label}: ${c.rate} XP за минуту, до ${G.limitFor ? G.limitFor(Object.keys(G.CATS).find((k) => G.CATS[k] === c), today()) : c.limit} мин в день → ${c.stat}`),
-    `✅ Законченная задача: +${G.DONE_XP} XP, до ${G.DONE_LIMIT} в день на категорию`,
-    '🐾 Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.',
-    `⚡ Комбо: каждое следующее дело от 15 минут за день даёт 2, 4, 6, 8 монет, не больше ${G.COMBO_DAY_MAX} в день.`,
-    `💥 Крит: у дела от 15 минут шанс ${Math.round(G.CRIT_BASE * 100)}% на +${G.CRIT_COINS} монет, не больше ${G.CRIT_DAY_MAX} в день. Шанс зависит от даты и порядка дела за день, его нельзя перебрать.`,
-    `👾 Босс дня: ${G.DAILY_BOSS_HP} XP за день, награда ${G.DAILY_BOSS_COINS} монет. 👹 Босс недели: награда ${G.BOSS_COINS} монет.`,
-    '🛡️ Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
-    '🔥 Серия считает активные дни. Один день отдыха её не обрывает, а заморозка спасает от двух пропусков подряд.',
-    '🤝 Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
-    '🎨 Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT); 3D-герои — KayKit Adventurers, Kay Lousberg (CC0).',
+    ...Object.values(G.CATS).map((c) => `${c.label}: ${c.rate} XP за минуту, до ${G.limitFor ? G.limitFor(Object.keys(G.CATS).find((k) => G.CATS[k] === c), today()) : c.limit} мин в день → ${c.stat}`),
+    `Законченная задача: +${G.DONE_XP} XP, до ${G.DONE_LIMIT} в день на категорию`,
+    'Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.',
+    `Комбо: каждое следующее дело от 15 минут за день даёт 2, 4, 6, 8 монет, не больше ${G.COMBO_DAY_MAX} в день.`,
+    `Крит: у дела от 15 минут шанс ${Math.round(G.CRIT_BASE * 100)}% на +${G.CRIT_COINS} монет, не больше ${G.CRIT_DAY_MAX} в день. Шанс зависит от даты и порядка дела за день, его нельзя перебрать.`,
+    `Босс дня: ${G.DAILY_BOSS_HP} XP за день, награда ${G.DAILY_BOSS_COINS} монет. Босс недели: награда ${G.BOSS_COINS} монет.`,
+    'Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
+    'Серия считает активные дни. Один день отдыха её не обрывает, а заморозка спасает от двух пропусков подряд.',
+    'Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
+    'Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT); 3D-герои — KayKit Adventurers, Kay Lousberg (CC0).',
   ].map((text) => el('li', { textContent: text })));
   }
 
@@ -603,8 +616,8 @@
 
   // Питомец реагирует на нажатие: анимация, голос и короткий отклик.
   const PET_SAYS = {
-    kitten: 'Мур-мур! Монитор подмигнул 😉', cyberowl: 'Уху! Сканирую твою продуктивность…', firefox: 'Сальто с искрами! 🔥',
-    robodog: 'Гав-бип! Принёс монетку 🪙', focusdragon: 'Фух! Мини-пламя для фокуса 🔥', axolotl: 'Волна звёзд! ✨',
+    kitten: 'Мур-мур! Монитор подмигнул', cyberowl: 'Уху! Сканирую твою продуктивность…', firefox: 'Сальто с искрами!',
+    robodog: 'Гав-бип! Принёс монетку', focusdragon: 'Фух! Мини-пламя для фокуса', axolotl: 'Волна звёзд!',
   };
   function petTap(target) {
     const slot = target.closest('.pet-slot');
@@ -615,7 +628,7 @@
       setTimeout(() => g.classList.remove('pet-tap'), 1100);   // реакция один раз, потом снова анимация состояния
     }
     sfx(`pet:${state.pet}`, 15);
-    toast(Object.keys(summary().today).length ? PET_SAYS[state.pet] : 'Спит… Сделай первое дело, и питомец проснётся 😴');
+    toast(Object.keys(summary().today).length ? PET_SAYS[state.pet] : 'Спит… Сделай первое дело, и питомец проснётся');
   }
   for (const id of ['avatar', 'studio-avatar']) {
     $(id).onclick = (e) => petTap(e.target);
@@ -652,7 +665,7 @@
     el('a', { href: url, download: `lifehero-${today()}.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     render();
-    toast('💾 Копия сохранена. Храни файл в облаке или на другом устройстве.');
+    toast('Копия сохранена. Храни файл в облаке или на другом устройстве.');
   }
   $('export').onclick = exportBackup;
   $('backup-now').onclick = exportBackup;
@@ -703,6 +716,7 @@
   setInterval(() => { if (today() !== shownDay) render(); else renderTimer(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
+  document.querySelectorAll('[data-icon]').forEach((n) => { n.innerHTML = Icons.svg(n.dataset.icon); });
   applySettings();
   show('today');
   render();

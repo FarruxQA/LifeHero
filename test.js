@@ -280,4 +280,26 @@ assert.strictEqual(typeof G.expeditionFind(fx), 'string');
 assert.strictEqual(G.dayStatus(G.summary([], N), N, []).cats['спорт'].minutesLeft, 90);
 assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } }, O)['спорт'], 60);
 assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спорт'], 90);
+// PWA (инвариант 5): каждый локальный файл из index.html есть в FILES sw.js
+{
+  const fs = require('fs'), read = (f) => fs.readFileSync(require('path').join(__dirname, f), 'utf8');
+  const sw = read('sw.js');
+  for (const [, ref] of read('index.html').matchAll(/(?:src|href)="(?!https?:|#|data:)([^"]+)"/g)) {
+    assert.ok(sw.includes(`'${ref}'`), `sw.js FILES без ${ref}: добавь и подними CACHE_NAME`);
+  }
+}
+
+// Пиксельные иконки вместо эмодзи
+{
+  const fs = require('fs'); const I = require('./icons.js');
+  const PICT = /\p{Extended_Pictographic}/u;
+  for (const f of ['logic.js', 'app.js', 'index.html'])
+    assert.ok(!PICT.test(fs.readFileSync(f, 'utf8')), `эмодзи в ${f}`);
+  assert.ok(!/\$\{[^}]*\.icon\b/.test(fs.readFileSync('app.js', 'utf8')), 'имя иконки попало в текст');
+  const used = [...Object.values(G.CATS), ...G.PETS, ...G.PERKS, ...G.LOOK.cls,
+    ...G.summary([], '2026-03-10').awards].map((x) => x.icon);
+  for (const n of [...used, ...I.NAMES])
+    assert.match(I.svg(n), /^<svg [^<]*viewBox="0 0 8 8"[^<]*><path d="(M[0-7] [0-7]h1v1h-1z)+"\/><\/svg>$/, n);
+  for (const n of ['nope', 'constructor', '__proto__', '<img>']) assert.strictEqual(I.svg(n), '');
+}
 console.log('все тесты пройдены');
