@@ -95,6 +95,12 @@
 
   // Облик: класс, одежда, волосы, кожа. Бесплатно и без влияния на опыт.
   function renderLook() {
+    $('styles').replaceChildren(...G.LOOK.style.map((st) => {
+      const b = button(st.name, () => { state.look.style = st.id; save(); render(); });
+      b.setAttribute('aria-pressed', state.look.style === st.id);
+      return b;
+    }));
+    $('new-face').hidden = state.look.style === 'classic';
     $('classes').replaceChildren(...G.LOOK.cls.map((c) => {
       const b = button(`${c.icon} ${c.name}`, () => { state.look.cls = c.id; save(); render(); });
       b.setAttribute('aria-pressed', state.look.cls === c.id);
@@ -250,6 +256,7 @@
     '🛡️ Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
     '🔥 Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают.',
     '🤝 Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
+    '🎨 Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT).',
   ].map((text) => el('li', { textContent: text })));
 
   for (const b of document.querySelectorAll('nav button')) b.onclick = () => show(b.dataset.tab);
@@ -316,6 +323,13 @@
     e.preventDefault();
     petKitten(e.target);
   };
+
+  $('new-face').onclick = () => {
+    state.look.seed = Math.floor(Math.random() * (G.MAX_SEED + 1));
+    save(); render();
+  };
+  // Модуль со стилями DiceBear загрузился: перерисовываем героя.
+  window.addEventListener('heads-ready', () => render());
 
   $('rename').onclick = () => {
     const name = prompt('Имя героя', state.name)?.trim();

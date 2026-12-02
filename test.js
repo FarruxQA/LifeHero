@@ -48,8 +48,12 @@ assert.deepStrictEqual(old.look, G.emptyState().look);
 assert.deepStrictEqual(old.owned, ['cape']);
 assert.deepStrictEqual(old.equipped, {});
 const look = G.parseState(JSON.stringify({ log: [], look: { cls: 'coder', outfit: '#24262d', hair: '"/><script>', skin: 'red' } })).look;
-assert.deepStrictEqual(look, { cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0] });
+assert.deepStrictEqual(look, { style: 'classic', seed: 0, cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0] });
 assert.strictEqual(G.parseState(JSON.stringify({ log: [], look: { cls: 'god' } })).look.cls, 'universal');
+// стиль рисовки и номер лица: только из списка и в пределах
+const st = (look) => G.parseState(JSON.stringify({ log: [], look })).look;
+assert.deepStrictEqual([st({ style: 'peeps', seed: 42 }).style, st({ style: 'peeps', seed: 42 }).seed], ['peeps', 42]);
+assert.deepStrictEqual([st({ style: '<svg>', seed: -1 }).style, st({ style: 'x', seed: 1.5 }).seed, st({ seed: 99999 }).seed], ['classic', 0, 0]);
 assert.strictEqual(G.coins(full, ['pet-dragon']), 0);
 // босс недели считает только текущую неделю
 assert.strictEqual(sum([rec('2026-03-02', 'код', 240)]).boss.damage, 0);

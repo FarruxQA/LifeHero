@@ -30,6 +30,11 @@
 
   // Облик бесплатный и не влияет на опыт: опыт дают только реальные минуты.
   const LOOK = {
+    style: [
+      { id: 'classic', name: 'Классика' },
+      { id: 'peeps', name: 'Open Peeps' },
+      { id: 'adventurer', name: 'Adventurer' },
+    ],
     cls: [
       { id: 'coder', name: 'Кодер', icon: '💻', color: '#ff5c8a' },
       { id: 'scholar', name: 'Учёный', icon: '📚', color: '#4cc9ff' },
@@ -42,7 +47,8 @@
       ['#d9dce6', 'седые'], ['#8e4ec6', 'фиолетовые'], ['#ff5c8a', 'розовые']],
     skin: [['#f6cba5', 'светлая'], ['#e2a77a', 'средняя'], ['#b97a4f', 'смуглая'], ['#7a4b2f', 'тёмная']],
   };
-  const defaultLook = () => ({ cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0] });
+  const MAX_SEED = 9999;
+  const defaultLook = () => ({ style: 'classic', seed: 0, cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0] });
 
   const normalize = (c) => String(c).toLowerCase().replace(/ё/g, 'е');
 
@@ -225,6 +231,8 @@
     // Облик берём только из списков: значения попадают в SVG.
     const look = data.look || {};
     if (LOOK.cls.some((c) => c.id === look.cls)) state.look.cls = look.cls;
+    if (LOOK.style.some((s) => s.id === look.style)) state.look.style = look.style;
+    if (Number.isInteger(look.seed) && look.seed >= 0 && look.seed <= MAX_SEED) state.look.seed = look.seed;
     for (const key of ['outfit', 'hair', 'skin']) {
       if (LOOK[key].some(([value]) => value === look[key])) state.look[key] = look[key];
     }
@@ -234,7 +242,7 @@
   }
 
   const api = {
-    CATS, SHOP, LOOK, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, AWARD_COINS,
+    CATS, SHOP, LOOK, MAX_SEED, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, AWARD_COINS,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     makeEntry, emptyState, parseState,
   };

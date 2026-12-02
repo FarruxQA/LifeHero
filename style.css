@@ -130,3 +130,4 @@ button.swatch[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px v
 .bolt { animation: spin 6s linear infinite; transform-origin: 120px 150px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .visor { filter: drop-shadow(0 0 4px #ff4fd8); }
+@media (min-width: 760px) and (max-width: 960px) { nav button { gap: 3px; } nav button span { font-size: .78rem; } }

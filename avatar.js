@@ -67,18 +67,25 @@
     // туловище
     parts.push(`<path d="M${l} 132 Q120 112 ${r} 132 L138 196 Q120 202 102 196 Z" fill="${shirt}" stroke="#00000030" stroke-width="2"/>`,
       `<path d="M104 186 L136 186 L137 194 L103 194 Z" fill="${belt}"/>`); // пояс цвета класса
-    // голова
-    parts.push(`<circle cx="120" cy="88" r="34" fill="${skin}"/>`,
+    // голова: в стилях DiceBear рисует библиотека, остальное тело — наше
+    const dice = look.style !== 'classic' && window.Heads ? window.Heads.svg(look.style, look) : null;
+    if (dice) {
+      const box = look.style === 'peeps' ? 'x="58" y="26" width="124" height="124"' : 'x="66" y="30" width="108" height="108"';
+      // У Open Peeps в рисунке есть плечи: обрезаем по шею, тело рисуем своё.
+      const head = dice.replace('<svg ', `<svg ${box} `);
+      parts.push(look.style === 'peeps' ? `<clipPath id="neck"><rect width="240" height="136"/></clipPath><g clip-path="url(#neck)">${head}</g>` : head);
+    } else parts.push(`<circle cx="120" cy="88" r="34" fill="${skin}"/>`,
       `<path d="M86 86 Q86 48 122 50 Q158 52 154 90 Q142 68 126 72 Q102 78 86 86 Z" fill="${look.hair}"/>`,
       '<g class="eyes"><circle cx="108" cy="90" r="3.6" fill="#20222c"/><circle cx="133" cy="90" r="3.6" fill="#20222c"/></g>',
       levels >= 6 ? '<path d="M106 103 Q120 117 135 103" stroke="#8a3b2b" stroke-width="3" fill="none" stroke-linecap="round"/>'
         : '<path d="M110 105 Q120 111 131 105" stroke="#8a3b2b" stroke-width="3" fill="none" stroke-linecap="round"/>');
     // Знания: очки с 3 уровня, шапочка выпускника с 6
-    if (visor) parts.push(`<rect class="visor" x="96" y="83" width="49" height="13" rx="6" fill="${visor}"/>`);
+    // Вещи на голове подогнаны под классическую голову; у голов DiceBear свои черты.
+    if (dice) { /* без очков, шапки и наушников */ } else if (visor) parts.push(`<rect class="visor" x="96" y="83" width="49" height="13" rx="6" fill="${visor}"/>`);
     else if (mind >= 3) parts.push('<g stroke="#1b1d26" stroke-width="2.4" fill="#bfe3ff40"><circle cx="108" cy="90" r="9"/><circle cx="133" cy="90" r="9"/><path d="M117 89 h7"/></g>');
-    if (mind >= 6) parts.push('<path d="M82 60 L120 42 L158 60 L120 76 Z" fill="#171923"/><path d="M155 60 v24" stroke="#ffcf33" stroke-width="3"/><circle cx="155" cy="86" r="4" fill="#ffcf33"/>');
+    if (!dice && mind >= 6) parts.push('<path d="M82 60 L120 42 L158 60 L120 76 Z" fill="#171923"/><path d="M155 60 v24" stroke="#ffcf33" stroke-width="3"/><circle cx="155" cy="86" r="4" fill="#ffcf33"/>');
     // Мастерство: наушники с 3 уровня, ноутбук с 5
-    if (craft >= 3) parts.push('<path d="M85 90 Q82 44 120 44 Q158 44 155 90" stroke="#ff5c8a" stroke-width="6" fill="none"/><rect x="78" y="80" width="13" height="24" rx="6" fill="#ff5c8a"/><rect x="149" y="80" width="13" height="24" rx="6" fill="#ff5c8a"/>');
+    if (!dice && craft >= 3) parts.push('<path d="M85 90 Q82 44 120 44 Q158 44 155 90" stroke="#ff5c8a" stroke-width="6" fill="none"/><rect x="78" y="80" width="13" height="24" rx="6" fill="#ff5c8a"/><rect x="149" y="80" width="13" height="24" rx="6" fill="#ff5c8a"/>');
     if (craft >= 5) parts.push('<rect x="94" y="160" width="52" height="33" rx="4" fill="#cfd6e4" stroke="#656d80" stroke-width="2"/><text x="120" y="182" font-size="15" text-anchor="middle" fill="#3e4a66" font-family="monospace">&lt;/&gt;</text>');
     // Звание: пояс, медаль, корона
     if (levels >= 16) parts.push('<circle cx="120" cy="146" r="8" fill="#ffcf33" stroke="#b78900" stroke-width="2"/>');

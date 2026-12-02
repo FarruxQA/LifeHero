@@ -1,6 +1,6 @@
 // Сначала сеть, чтобы обновления доходили сразу; кэш нужен для работы без интернета.
-const CACHE = 'lifehero-v1';
-const FILES = ['./', 'index.html', 'style.css', 'logic.js', 'avatar.js', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'lifehero-v2';
+const FILES = ['./', 'index.html', 'style.css', 'logic.js', 'avatar.js', 'app.js', 'heads.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
