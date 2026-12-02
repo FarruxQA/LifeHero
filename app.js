@@ -31,7 +31,11 @@
   let petMood = null, petMoodUntil = 0;   // временное состояние питомца после события
   const today = () => G.dayKey(new Date());
   const cats = () => G.catalog(state.customCategories);   // базовые и свои категории
-  const summary = () => G.summary(state.log, today(), { perks: state.perks, owned: state.owned, ownedAt: state.ownedAt, cats: cats(), raids: state.raids });
+  const extra = () => ({ perks: state.perks, owned: state.owned, ownedAt: state.ownedAt, cats: cats(), raids: state.raids,
+    rerolls: state.rerolls, shields: state.shields, boosts: state.boosts, bonusSlots: state.bonusSlots });
+  const summary = () => G.summary(state.log, today(), extra());
+  const balanceOf = (s, exp = state.expeditions) => G.coins(s, state.owned, exp, G.spent(state));
+  const boostActive = () => state.boosts.find((b) => b.date === today() && Date.now() < b.until);
   const petInfo = (id) => G.PETS.find((p) => p.id === id) || G.PETS[0];
 
   // Текст пользователя попадает в страницу только через textContent.
@@ -82,7 +86,7 @@
 
   function addEntry(input) {
     const map = cats();
-    const entry = G.makeEntry({ ...input, pet: state.pet }, map);
+    const entry = G.makeEntry({ ...input, pet: state.pet, boost: !!boostActive() && input.date === today() && !input.late }, map);
     const dup = entry.done && entry.date >= G.V3_FROM && state.log.some((x) => x.date === entry.date
       && x.category === entry.category && x.done && G.noteKey(x.note) === G.noteKey(entry.note));
     const before = summary();
@@ -161,7 +165,7 @@
     const ch = G.chapter ? G.chapter(state.log, today()) : null;
     $('rank').textContent = `${s.title}${ch ? ` · Глава ${ch.num} «${ch.name}», неделя ${ch.week}/4` : ''} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
     $('streak').replaceChildren(ico('flame'), ' ' + s.streak.current);
-    $('coins').replaceChildren(ico('coin'), ' ' + G.coins(s, state.owned, state.expeditions));
+    $('coins').replaceChildren(ico('coin'), ' ' + balanceOf(s));
     $('combo').hidden = s.combo.today < 2;
     $('combo').replaceChildren(ico('bolt'), ` Комбо ×${s.combo.today}`);
     $('stats').replaceChildren(...Object.entries(s.stats).filter(([id, v]) => !archived(id) || v.into > 0 || v.level > 1).map(([id, v]) => el('div', { className: 'stat' },
@@ -191,7 +195,7 @@
   function renderToday(s) {
     const map = cats();
     $('quests').replaceChildren(...activeCats().map(([id, c]) => {
-      const m = s.today[id]?.minutes || 0, q = G.questFor(id, today(), map);
+      const m = s.today[id]?.minutes || 0, q = G.questFor(id, today(), map, state.rerolls);
       return el('li', { className: m >= q ? 'got' : '' },
         el('div', {}, el('b', {}, ico(m >= q ? 'check' : c.icon), ` ${c.label}: ${q} мин`),
           el('small', {}, `${Math.min(m, q)}/${q} · `, ico('coin'), ` ${G.QUEST_COINS}+`)),
@@ -254,14 +258,14 @@
   }
 
   function buy(id, price, s) {
-    if (G.coins(s, state.owned, state.expeditions) < price) return false;
+    if (balanceOf(s) < price) return false;
     state.owned.push(id);
     state.ownedAt[id] = today();
     return true;
   }
 
   function renderShop(s) {
-    const balance = G.coins(s, state.owned, state.expeditions);
+    const balance = balanceOf(s);
     $('shop').replaceChildren(...G.SHOP.map((item) => {
       const owned = state.owned.includes(item.id), on = state.equipped[item.slot] === item.id;
       const action = owned
@@ -342,7 +346,7 @@
     const sent = list.some((x) => x.date === today());
     const locs = G.EXPEDITION_LOCATIONS;
     const b = button(`Отправить на вылазку (${cost} монет)`, () => {
-      if (sent || summary() && G.coins(summary(), state.owned, list) < cost) return;
+      if (sent || summary() && balanceOf(summary(), list) < cost) return;
       const x = { id: `x-${today()}`, date: today(), petId: state.pet, cost, note: '', location: expLoc };
       state.expeditions = [...list, x];
       save(); render();
@@ -371,7 +375,7 @@
   const r2focus = (id) => $('expeditions').querySelector(`[data-loc="${id}"]`)?.focus();
 
   function renderPets(s) {
-    const balance = G.coins(s, state.owned, state.expeditions);
+    const balance = balanceOf(s);
     $('pet-grid').replaceChildren(...G.PETS.map((p) => {
       const has = p.price === 0 || state.owned.includes(p.id) || s.petsUnlocked.includes(p.id);
       const active = state.pet === p.id;
@@ -482,7 +486,7 @@
 
   // Статус дня: что ещё можно получить сегодня.
   function renderStatus(s) {
-    const st = G.dayStatus(s, today(), state.log, cats());
+    const st = G.dayStatus(s, today(), state.log, cats(), extra());
     const items = activeCats().map(([id, c]) => {
       const x = st.cats[id];
       return [c.icon, c.label, x.minutesLeft ? `ещё ${x.minutesLeft} мин дадут опыт · бонус задачи ×${x.doneLeft}` : `лимит на сегодня набран · бонус задачи ×${x.doneLeft}`];
@@ -632,6 +636,58 @@
     $('raid-pick-label').hidden = !act.length;
   }
 
+  // Награды за отдых и расходники: покупка пишет только факт и дату, баланс пересчитывается.
+  function renderRewards(s) {
+    const st = G.dayStatus(s, today(), state.log, cats(), extra());
+    const bal = balanceOf(s), P = G.PRICES, d = today();
+    const buyBtn = (label, price, ok, fn) => {
+      const b = button(`${label} · ${price}`, () => { fn(); save(); render(); sfx('done', 15); }, 'primary');
+      b.disabled = !ok || bal < price;
+      return b;
+    };
+    const name = el('input', { maxLength: 40, placeholder: 'Например: серия сериала' });
+    name.setAttribute('aria-label', 'Название награды');
+    const cost = el('select', {}, ...Array.from({ length: 50 }, (_, i) => el('option', { value: (i + 1) * 10, textContent: `${(i + 1) * 10} монет`, selected: i === 4 })));
+    cost.setAttribute('aria-label', 'Цена награды');
+    const err = el('p', { className: 'error', role: 'alert' });
+    const add = button('Добавить награду', () => {
+      const title = name.value.trim().slice(0, 40);
+      if (!title) { err.textContent = 'Дай награде название'; return; }
+      const id = G.nextRewardId(state.rewards, state.rewardSeq);
+      if (!id) { err.textContent = `Наград уже ${G.REWARD_MAX}: убери ненужные`; return; }
+      state.rewards.push({ id, name: title, cost: +cost.value });
+      state.rewardSeq = +id.slice(1);
+      save(); render();
+    });
+    const list = state.rewards.length ? state.rewards.map((r) => el('li', { className: 'row' },
+      el('span', { textContent: `${r.name} · ${r.cost} монет` }),
+      el('span', { className: 'actions' },
+        (() => { const b = button('Получить', () => {
+          state.redeemed.push({ rewardId: r.id, name: r.name, cost: r.cost, date: d });
+          save(); render(); toast(`Заслуженный отдых: ${r.name}`);
+        }, 'primary'); b.disabled = balanceOf(s) < r.cost; return b; })(),
+        button('Убрать', () => { state.rewards = state.rewards.filter((x) => x !== r); save(); render(); }, 'ghost'))))
+      : [empty('Придумай, чем порадуешь себя за труд.')];
+    const hist = state.redeemed.slice(-5).reverse().map((x) => el('li', { textContent: `${x.date} · Заслуженный отдых: ${x.name} · ${x.cost}` }));
+    const rr = activeCats().filter(([id]) => st.cats[id]?.rerollable);
+    $('rewards').replaceChildren(
+      el('p', { className: 'muted', textContent: `Баланс: ${bal} монет. Опыт за покупки не даётся.` }),
+      el('h3', { textContent: 'Мои награды' }), el('ul', {}, ...list),
+      el('label', {}, 'Название', name), el('label', {}, 'Цена', cost), err, add,
+      ...(hist.length ? [el('h3', { textContent: 'Недавний отдых' }), el('ul', {}, ...hist)] : []),
+      el('h3', { textContent: 'Расходники' }),
+      el('div', { className: 'row-buttons' },
+        buyBtn('Щит серии', P.shield, st.shieldBuyable, () => state.shields.push(d)),
+        buyBtn('Бустер ×2 на час', P.boost, st.boostBuyable, () => state.boosts.push({ date: d, until: Date.now() + 3600e3 })),
+        buyBtn('+1 бонус задачи', P.slot, st.slotBuyable, () => { state.bonusSlots[d] = 1; })),
+      el('p', { className: 'muted', id: 'boost-left' }),
+      el('h3', { textContent: 'Переброс квеста' }),
+      el('div', { className: 'row-buttons' }, ...(rr.length ? rr.map(([id, c]) => buyBtn(c.label, P.reroll, true, () => {
+        state.rerolls[d] = state.rerolls[d] || {};
+        state.rerolls[d][id] = (state.rerolls[d][id] || 0) + 1;
+      })) : [el('small', { className: 'muted', textContent: 'Сегодня перебросить нечего.' })])));
+  }
+
   function renderTimer() {
     if (state.timer && (!cats()[state.timer.category] || archived(state.timer.category))) {
       state.timer = null; save(); // категория исчезла или в архиве
@@ -639,6 +695,8 @@
     const t = state.timer;
     const sec = t ? Math.max(0, Math.floor((Date.now() - t.start) / 1000)) : 0;
     const p = (n) => String(n).padStart(2, '0');
+    const bo = boostActive(), bl = $('boost-left');
+    if (bl) bl.textContent = bo ? `Бустер ×2 монет: ещё ${Math.floor((bo.until - Date.now()) / 60000)}:${p(Math.floor((bo.until - Date.now()) / 1000) % 60)}` : '';
     $('timer-view').textContent = `${sec >= 3600 ? p(Math.floor(sec / 3600)) + ':' : ''}${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`;
     $('timer-btn').textContent = t ? `Стоп · ${cats()[t.category].label}` : `Старт · ${cats()[category].label}`;
     $('timer-cancel').hidden = !t;
@@ -654,7 +712,7 @@
   function render() {
     const s = summary();
     shownDay = today();
-    renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
+    renderHero(s); renderToday(s); renderRewards(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
     renderPets(s); renderAwards(s); renderSettings(); renderTimer(); renderCatPickers(); renderCatEditor();
     renderBackup(); renderStatus(s); renderOnboarding(); renderRaid(s);
     renderRules();
