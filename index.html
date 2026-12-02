@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -23,7 +23,8 @@
 
   <main>
     <section id="hero-card" class="card">
-      <div class="stage"><div id="avatar"></div><div id="sparks" aria-hidden="true"></div></div>
+      <span id="combo" class="combo-badge" hidden></span>
+      <div class="stage"><div id="avatar"></div><div id="sparks" aria-hidden="true"></div><div id="floats" aria-hidden="true"></div></div>
       <p id="say" aria-live="polite"></p>
       <div class="hero-name">
         <h1 id="name"></h1>
@@ -31,16 +32,19 @@
       </div>
       <p id="rank"></p>
       <div id="stats"></div>
+      <h3>Активные баффы</h3>
+      <ul id="buffs" class="buffs"></ul>
     </section>
 
     <div id="content">
       <nav aria-label="Разделы">
         <button data-tab="today">🏠<span>Сегодня</span></button>
         <button data-tab="tasks">📝<span>Задачи</span></button>
-        <button data-tab="history">📈<span>История</span></button>
-        <button data-tab="shop">🎭<span>Герой</span></button>
-        <button data-tab="more">🏆<span>Награды</span></button>
+        <button data-tab="studio">🎭<span>Студия</span></button>
+        <button data-tab="pets">🐾<span>Питомцы</span></button>
+        <button data-tab="more">📈<span>Ещё</span></button>
       </nav>
+      <p class="kbd muted">Клавиши: <kbd>N</kbd> новая запись, <kbd>T</kbd> таймер, <kbd>1</kbd>–<kbd>5</kbd> вкладки</p>
 
       <section data-page="today">
         <form id="add-form" class="card">
@@ -62,8 +66,8 @@
           <button class="primary">Получить опыт</button>
         </form>
 
-        <div class="card">
-          <h2>⏱️ Таймер</h2>
+        <div class="card" id="timer-card">
+          <h2>⏱️ Таймер фокуса</h2>
           <p class="muted">Запусти, пока занимаешься. Минуты подставятся в форму. Таймер идёт и при закрытой вкладке.</p>
           <p id="timer-view" aria-live="off">00:00</p>
           <button id="timer-btn" type="button"></button>
@@ -71,7 +75,10 @@
         </div>
 
         <div class="card"><h2>🎯 Квесты дня</h2><ul id="quests"></ul></div>
-        <div class="card"><h2>👹 Босс недели</h2><div id="boss"></div></div>
+        <div class="card" id="boss-card">
+          <h2>👾 Босс дня</h2><div id="daily-boss"></div>
+          <h2>👹 Босс недели</h2><div id="boss"></div>
+        </div>
       </section>
 
       <section data-page="tasks" hidden>
@@ -86,34 +93,58 @@
         <div class="card"><h2>План</h2><ul id="tasks"></ul></div>
       </section>
 
-      <section data-page="history" hidden>
-        <div class="card"><h2>Опыт за 14 дней</h2><div id="chart"></div></div>
-        <div class="card"><h2>Дневник</h2><ul id="log"></ul></div>
-      </section>
-
-      <section data-page="shop" hidden>
-        <div class="card">
-          <h2>🎭 Облик героя</h2>
-          <p class="muted">Бесплатно. Класс меняет облик и цвет пояса, а в стиле «3D» — самого героя. Опыт по-прежнему дают только реальные дела.</p>
-          <h3>Стиль рисовки</h3><div id="styles" class="classes"></div>
-          <button id="new-face" type="button" hidden>🎲 Другое лицо</button>
-          <h3>Класс</h3><div id="classes" class="classes"></div>
-          <h3>Одежда</h3><div id="sw-outfit" class="swatches"></div>
-          <h3>Волосы</h3><div id="sw-hair" class="swatches"></div>
-          <h3>Кожа</h3><div id="sw-skin" class="swatches"></div>
+      <section data-page="studio" hidden>
+        <div class="card studio">
+          <div class="studio-preview"><div id="studio-avatar"></div></div>
+          <div>
+            <h2>🎭 Студия героя</h2>
+            <p class="muted">Всё бесплатно и сохраняется сразу. Облик не влияет на опыт: его дают только реальные дела.</p>
+            <h3>Готовые образы</h3><div id="presets" class="chips"></div>
+            <button id="random-hero" type="button">🎲 Случайный герой</button>
+            <h3>Стиль рисовки</h3><div id="styles" class="classes"></div>
+            <button id="new-face" type="button" hidden>🔄 Другое лицо</button>
+            <h3>Класс</h3><div id="classes" class="classes"></div>
+            <div id="classic-only">
+              <h3>Фигура</h3><div id="figures" class="classes"></div>
+              <h3>Причёска</h3><div id="hairstyles" class="classes"></div>
+            </div>
+            <h3>Одежда</h3><div id="sw-outfit" class="swatches"></div>
+            <h3>Волосы</h3><div id="sw-hair" class="swatches"></div>
+            <h3>Кожа</h3><div id="sw-skin" class="swatches"></div>
+            <h3>Экипировка</h3><ul id="gear"></ul>
+          </div>
         </div>
         <div class="card">
-          <h2>Магазин</h2>
-          <p class="muted">Монеты дают только квесты, награды и победы над боссом. Купить или начислить их нельзя.</p>
+          <h2>🛒 Магазин</h2>
+          <p class="muted">Монеты дают квесты, комбо, криты, награды и победы над боссами. Купить или начислить их нельзя.</p>
           <ul id="shop"></ul>
         </div>
       </section>
 
+      <section data-page="pets" hidden>
+        <div class="card">
+          <h2>🐾 Питомник</h2>
+          <p class="muted">Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.</p>
+          <div id="pet-grid" class="pet-grid"></div>
+        </div>
+        <div class="card">
+          <h2>🌟 Перки</h2>
+          <p class="muted" id="perk-info"></p>
+          <div id="perk-grid" class="perk-grid"></div>
+        </div>
+      </section>
+
       <section data-page="more" hidden>
+        <div class="card"><h2>Опыт за 14 дней</h2><div id="chart"></div></div>
         <div class="card"><h2>Достижения</h2><ul id="awards"></ul></div>
         <div class="card">
+          <h2>⚙️ Настройки</h2>
+          <div id="settings"></div>
+        </div>
+        <div class="card"><h2>Дневник</h2><ul id="log"></ul></div>
+        <div class="card">
           <h2>Резервная копия</h2>
-          <p class="muted">Прогресс хранится только в этом браузере. Очистка данных сайта удалит его. Чтобы перенести героя между ПК и телефоном, сохрани файл здесь и загрузи на другом устройстве.</p>
+          <p class="muted">Прогресс хранится только в этом браузере. Очистка данных сайта удалит его. Чтобы перенести героя между ПК и телефоном, сохрани файл здесь и загрузи на другом устройстве. Подходит и <code>character.json</code> из первой версии.</p>
           <button id="export" type="button">⬇️ Сохранить в файл</button>
           <label class="file">⬆️ Загрузить из файла<input id="import" type="file" accept=".json,application/json"></label>
         </div>
@@ -127,6 +158,8 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="logic.js"></script>
+  <script src="pets.js"></script>
+  <script src="sound.js"></script>
   <script src="avatar.js"></script>
   <script src="app.js"></script>
   <script type="module" src="heads.js"></script>

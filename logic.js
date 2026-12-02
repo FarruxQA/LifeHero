@@ -9,16 +9,17 @@
   };
   const DONE_XP = 20, DONE_LIMIT = 3, DONE_MIN = 15, MAX_MIN = 480;
   const QUEST_COINS = 10, BOSS_COINS = 100, BOSS_HP = 800, AWARD_COINS = 50;
+  const CRIT_BASE = 0.10, CRIT_COINS = 15, CRIT_DAY_MAX = 3;
+  const COMBO_STEP = 2, COMBO_MAX_STEP = 4, COMBO_DAY_MAX = 20;
+  const DAILY_BOSS_HP = 150, DAILY_BOSS_COINS = 20;
+  const PERK_EVERY = 4; // очко перка за каждые 4 уровня сверх стартовых трёх
+  const AXOLOTL_STREAK = 14;
   const TITLES = [[5, 'Новичок'], [15, 'Ученик'], [30, 'Практик'], [55, 'Мастер']];
   const TOP_TITLE = 'Легенда';
 
   // Одежда теперь бесплатная (см. LOOK). Монеты за снятые с продажи футболки возвращаются сами:
   // баланс считается из списка покупок, а неизвестные предметы при загрузке отбрасываются.
   const SHOP = [
-    { id: 'pet-dog',      slot: 'pet',   name: '🐶 Щенок',          price: 100, value: '🐶' },
-    { id: 'pet-fox',      slot: 'pet',   name: '🦊 Лисёнок',        price: 200, value: '🦊' },
-    { id: 'pet-owl',      slot: 'pet',   name: '🦉 Совёнок',        price: 250, value: '🦉' },
-    { id: 'pet-dragon',   slot: 'pet',   name: '🐉 Дракончик',      price: 600, value: '🐉' },
     { id: 'visor',        slot: 'face',  name: '🕶️ Кибер-визор',    price: 180, value: '#ff4fd8' },
     { id: 'cape',         slot: 'cape',  name: '🦸 Плащ героя',     price: 250, value: '#8e4ec6' },
     { id: 'wings',        slot: 'wings', name: '🔥 Крылья феникса', price: 400, value: '#ff8a3d' },
@@ -27,6 +28,25 @@
     { id: 'bg-forest',    slot: 'bg',    name: 'Лес',              price: 120, value: 'forest' },
     { id: 'bg-space',     slot: 'bg',    name: 'Космос',           price: 300, value: 'space' },
   ];
+
+  // Питомцы: бонус записывается в запись (entry.pet) и не действует задним числом.
+  const PETS = [
+    { id: 'kitten',      name: 'Котёнок-хакер',      icon: '🐱', price: 0,    bonus: { xp: { 'код': 0.10 } },   text: '+10% XP к «Код»' },
+    { id: 'cyberowl',    name: 'Кибер-сова',         icon: '🦉', price: 150,  bonus: { xp: { 'учеба': 0.15 } }, text: '+15% XP к «Учёба»' },
+    { id: 'firefox',     name: 'Огненный лис',       icon: '🦊', price: 250,  bonus: { xp: { 'спорт': 0.15 } }, text: '+15% XP к «Спорт»' },
+    { id: 'robodog',     name: 'Робо-пёс',           icon: '🐶', price: 400,  bonus: { questCoins: 0.20 },      text: '+20% монет за квесты дня' },
+    { id: 'focusdragon', name: 'Дракончик фокуса',   icon: '🐉', price: 650,  bonus: { bossDamage: 0.15, crit: 0.10 }, text: '+15% урона по боссам, +10% к шансу крита' },
+    { id: 'axolotl',     name: 'Звёздный аксолотль', icon: '🌟', price: 1000, unlockStreak: AXOLOTL_STREAK, bonus: { xpAll: 0.10, freezes: 1 }, text: '+10% XP ко всему, +1 заморозка серии в неделю' },
+  ];
+  const PERKS = [
+    { id: 'focus',    name: 'Фокус',         icon: '🎯', text: '+5% XP ко всему',             bonus: { xpAll: 0.05 } },
+    { id: 'merchant', name: 'Торговец',      icon: '💰', text: '+10% монет за квесты дня',    bonus: { questCoins: 0.10 } },
+    { id: 'lucky',    name: 'Везунчик',      icon: '🍀', text: '+5% к шансу крита',            bonus: { crit: 0.05 } },
+    { id: 'slayer',   name: 'Охотник',       icon: '⚔️', text: '+10% урона по боссам',         bonus: { bossDamage: 0.10 } },
+    { id: 'iron',     name: 'Железная воля', icon: '🧊', text: '+1 заморозка серии в неделю',  bonus: { freezes: 1 } },
+  ];
+  const PET_BY = Object.fromEntries(PETS.map((p) => [p.id, p]));
+  const PERK_BY = Object.fromEntries(PERKS.map((p) => [p.id, p]));
 
   // Облик бесплатный и не влияет на опыт: опыт дают только реальные минуты.
   const LOOK = {
@@ -47,9 +67,11 @@
     hair: [['#4a2f22', 'каштановые'], ['#1b1d26', 'чёрные'], ['#e8c15a', 'светлые'], ['#b5502b', 'рыжие'],
       ['#d9dce6', 'седые'], ['#8e4ec6', 'фиолетовые'], ['#ff5c8a', 'розовые']],
     skin: [['#f6cba5', 'светлая'], ['#e2a77a', 'средняя'], ['#b97a4f', 'смуглая'], ['#7a4b2f', 'тёмная']],
+    figure: [['standard', 'Стандартная'], ['slim', 'Стройная'], ['broad', 'Крепкая']],
+    hairStyle: [['short', 'Короткие'], ['long', 'Длинные'], ['bun', 'Пучок'], ['spiky', 'Ёжик']],
   };
   const MAX_SEED = 9999;
-  const defaultLook = () => ({ style: 'classic', seed: 0, cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0] });
+  const defaultLook = () => ({ style: 'classic', seed: 0, cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
 
   const normalize = (c) => String(c).toLowerCase().replace(/ё/g, 'е');
 
@@ -102,21 +124,40 @@
     return xp;
   }
 
-  // Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают:
-  // единичный пропуск не должен обнулять мотивацию.
-  function streaks(dates, today) {
-    const set = new Set(dates);
-    const previous = (d) => [shiftDay(d, -1), shiftDay(d, -2)].find((p) => set.has(p));
-    const length = (end) => {
-      let n = 0;
-      for (let d = end; d; d = previous(d)) n++;
-      return n;
-    };
-    const best = Math.max(0, ...[...set].map(length));
-    // Сегодняшний день ещё не закончился, поэтому пропущенное «вчера» пока считается отдыхом.
-    const last = [today, shiftDay(today, -1), shiftDay(today, -2)].find((d) => set.has(d));
-    return { current: last ? length(last) : 0, best };
+  // FNV-1a 32 бит по UTF-8: детерминированный «кубик» для критов вместо Math.random.
+  function fnv1a32(str) {
+    let h = 0x811c9dc5;
+    for (const b of new TextEncoder().encode(str)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    return h;
   }
+
+  // Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают.
+  // Заморозка (sources: [{ from, count }]) перекрывает два пропуска подряд, не больше count на ISO-неделю
+  // и только для пропусков после даты from. Идём вперёд по датам, поэтому результат однозначен.
+  function streakCalc(dates, today, sources = []) {
+    const sorted = [...new Set(dates)].sort();
+    const len = {}, usedWeek = {};
+    let used = 0, best = 0, reach = null;
+    sorted.forEach((d, i) => {
+      const p = sorted[i - 1];
+      let linked = p === shiftDay(d, -1) || p === shiftDay(d, -2);
+      if (!linked && p && p === shiftDay(d, -3)) {
+        const w = weekStart(shiftDay(p, 1));
+        const cap = sources.filter((x) => x.from <= p).reduce((a, x) => a + x.count, 0);
+        if ((usedWeek[w] || 0) < cap) { usedWeek[w] = (usedWeek[w] || 0) + 1; used++; linked = true; }
+      }
+      len[d] = linked ? len[p] + 1 : 1;
+      best = Math.max(best, len[d]);
+      if (!reach && len[d] >= AXOLOTL_STREAK) reach = d;
+    });
+    // Сегодняшний день ещё не закончился, поэтому пропущенное «вчера» пока считается отдыхом.
+    const last = [today, shiftDay(today, -1), shiftDay(today, -2)].find((d) => len[d]);
+    return { current: last ? len[last] : 0, best, used, reach };
+  }
+  const streaks = (dates, today, sources) => {
+    const { current, best } = streakCalc(dates, today, sources);
+    return { current, best };
+  };
 
   // Подсказка котёнка: без вины и угроз, с ближайшей маленькой целью и напоминанием об отдыхе.
   const TIRED_MIN = 360;
@@ -141,28 +182,70 @@
     return `Отличный шаг! Если захочешь ещё: квест «${open.label}», осталось ${open.left} мин.`;
   }
 
-  function summary(log, today) {
+  // extra = { perks: [{ id, date }], owned: [id], ownedAt: { id: date } } — всё необязательно.
+  function summary(log, today, extra = {}) {
+    const perks = (extra.perks || []).filter((p) => PERK_BY[p.id]);
+    const owned = extra.owned || [], ownedAt = extra.ownedAt || {};
     const days = byDay(log);
     const xp = Object.fromEntries(Object.keys(CATS).map((id) => [id, 0]));
-    const dayTotals = {}, weeks = {};
-    let quests = 0, doneCount = 0, fullDays = 0;
-    for (const [date, cats] of Object.entries(days)) {
-      let total = 0, q = 0;
-      for (const [id, v] of Object.entries(dayXp(cats))) { xp[id] += v; total += v; }
-      for (const [id, c] of Object.entries(cats)) {
-        if (c.minutes >= CATS[id].quest) q++;
-        doneCount += c.done;
+    const dayTotals = {}, weekDmg = {};
+    let doneCount = 0, fullDays = 0, questCoins = 0, comboCoins = 0, bossDayCoins = 0;
+    let critTotal = 0, critCoins = 0, critToday = 0, comboToday = 0, comboCoinsToday = 0, dailyDmg = 0;
+
+    const byDate = {};
+    log.forEach((e) => { if (CATS[e.category]) (byDate[e.date] ||= []).push(e); });
+    for (const [date, list] of Object.entries(byDate)) {
+      const active = perks.filter((p) => p.date <= date).map((p) => PERK_BY[p.id].bonus);
+      const st = {};
+      let n = 0, combo = 0, crits = 0, dmg = 0, total = 0, q = 0;
+      for (const e of list) {
+        const cat = CATS[e.category], c = (st[e.category] ||= { minutes: 0, counted: 0, done: 0, quest: false });
+        const pet = PET_BY[e.pet]?.bonus || {};
+        const sumB = (k) => (pet[k] || 0) + active.reduce((a, b) => a + (b[k] || 0), 0);
+        const counted = Math.min(e.minutes, cat.limit - c.counted);
+        c.counted += counted;
+        let base = counted * cat.rate;
+        if (e.done && e.minutes >= DONE_MIN) { if (c.done < DONE_LIMIT) base += DONE_XP; c.done++; }
+        const x = base * (1 + (pet.xp?.[e.category] || 0) + sumB('xpAll'));
+        xp[e.category] += x; total += x;
+        dmg += x * (1 + sumB('bossDamage'));
+        c.minutes += e.minutes;
+        if (!c.quest && c.minutes >= cat.quest) { // монеты берутся по записи, закрывшей квест
+          c.quest = true; q++;
+          questCoins += Math.round(QUEST_COINS * (1 + sumB('questCoins')));
+        }
+        if (e.minutes >= DONE_MIN) {
+          n++;
+          combo += Math.min(n - 1, COMBO_MAX_STEP) * COMBO_STEP;
+          const roll = fnv1a32(`${e.date}|${e.category}|${e.minutes}|${e.note ?? ''}|${n}`) / 2 ** 32;
+          if (crits < CRIT_DAY_MAX && roll < CRIT_BASE + sumB('crit')) crits++;
+        }
       }
-      quests += q;
+      combo = Math.min(combo, COMBO_DAY_MAX);
+      comboCoins += combo; critTotal += crits; critCoins += crits * CRIT_COINS;
+      if (dmg >= DAILY_BOSS_HP) bossDayCoins += DAILY_BOSS_COINS;
       if (q === Object.keys(CATS).length) fullDays++;
+      for (const c of Object.values(st)) doneCount += c.done;
       dayTotals[date] = total;
       const w = weekStart(date);
-      weeks[w] = (weeks[w] || 0) + total;
+      weekDmg[w] = (weekDmg[w] || 0) + dmg;
+      if (date === today) { comboToday = n; comboCoinsToday = combo; critToday = crits; dailyDmg = dmg; }
     }
     const stats = Object.fromEntries(Object.entries(xp).map(([id, v]) => [id, { xp: v, ...levelInfo(v) }]));
     const levels = Object.values(stats).reduce((s, v) => s + v.level, 0);
-    const streak = streaks(Object.keys(days), today);
-    const bosses = Object.values(weeks).filter((v) => v >= BOSS_HP).length;
+
+    // Аксолотль открывается серией 14 (без заморозок) и тогда бесплатен; его заморозки действуют после этой даты.
+    const plain = streakCalc(Object.keys(days), today);
+    const sources = [];
+    if (owned.includes('axolotl')) sources.push({ from: ownedAt.axolotl || today, count: PET_BY.axolotl.bonus.freezes });
+    else if (plain.reach) sources.push({ from: plain.reach, count: PET_BY.axolotl.bonus.freezes });
+    for (const p of perks) if (PERK_BY[p.id].bonus.freezes) sources.push({ from: p.date, count: PERK_BY[p.id].bonus.freezes });
+    const sc = sources.length ? streakCalc(Object.keys(days), today, sources) : plain;
+    const streak = { current: sc.current, best: sc.best };
+    const petsUnlocked = PETS.filter((p) => p.id === 'kitten' || owned.includes(p.id)
+      || (p.unlockStreak && plain.best >= p.unlockStreak)).map((p) => p.id);
+
+    const bosses = Object.values(weekDmg).filter((v) => v >= BOSS_HP).length;
     const totalXp = Object.values(xp).reduce((a, b) => a + b, 0);
 
     const awards = [
@@ -177,21 +260,30 @@
       ['code10', '🧙', 'Кодер', 'Мастерство 10 уровня', stats['код'].level >= 10],
     ].map(([id, icon, name, hint, got]) => ({ id, icon, name, hint, got }));
 
-    const coinsEarned = quests * QUEST_COINS + bosses * BOSS_COINS
+    const coinsEarned = questCoins + comboCoins + critCoins + bossDayCoins + bosses * BOSS_COINS
       + awards.filter((a) => a.got).length * AWARD_COINS;
+    const total = Math.max(0, Math.floor((levels - 3) / PERK_EVERY));
+    const weekToday = weekDmg[weekStart(today)] || 0;
 
     return {
       stats, levels, title: title(levels), totalXp, streak, awards, coinsEarned, dayTotals,
       today: days[today] || {},
-      boss: { hp: BOSS_HP, damage: Math.min(weeks[weekStart(today)] || 0, BOSS_HP) },
+      combo: { today: comboToday, coinsToday: comboCoinsToday },
+      crits: { total: critTotal, today: critToday, coins: critCoins },
+      comboCoins,
+      dailyBoss: { hp: DAILY_BOSS_HP, damage: Math.min(dailyDmg, DAILY_BOSS_HP), defeated: dailyDmg >= DAILY_BOSS_HP },
+      boss: { hp: BOSS_HP, damage: Math.min(weekToday, BOSS_HP), defeated: weekToday >= BOSS_HP },
+      perkPoints: { total, used: perks.length, free: Math.max(0, total - perks.length) },
+      freezesUsed: sc.used,
+      petsUnlocked,
     };
   }
 
   const coins = (s, owned) =>
-    Math.max(0, s.coinsEarned - SHOP.filter((i) => owned.includes(i.id)).reduce((a, i) => a + i.price, 0));
+    Math.max(0, s.coinsEarned - [...SHOP, ...PETS].filter((i) => owned.includes(i.id)).reduce((a, i) => a + i.price, 0));
 
   // Проверка новой записи. Возвращает запись или бросает Error с понятным текстом.
-  function makeEntry({ category, minutes, note = '', done = false, date }) {
+  function makeEntry({ category, minutes, note = '', done = false, date, pet }) {
     const cat = normalize(category);
     if (!CATS[cat]) throw new Error('Неизвестная категория');
     const m = Number(minutes);
@@ -203,10 +295,16 @@
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || shiftDay(date, 0) !== date) {
       throw new Error('Неверная дата');
     }
-    return { date, category: cat, minutes: m, note: text, done: !!done };
+    const entry = { date, category: cat, minutes: m, note: text, done: !!done };
+    if (PET_BY[pet]) entry.pet = pet;
+    return entry;
   }
 
-  const emptyState = () => ({ log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook() });
+  const validDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && shiftDay(d, 0) === d;
+  const emptyState = () => ({
+    log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook(),
+    pet: 'kitten', ownedAt: {}, perks: [], settings: { sound: true, vibrate: true, theme: 'dark' },
+  });
 
   // Граница доверия: файл резервной копии или localStorage может быть любым.
   function parseState(raw) {
@@ -223,7 +321,7 @@
         .filter((t) => t && CATS[t.category] && typeof t.text === 'string')
         .map((t) => ({ id: String(t.id), category: t.category, text: t.text.slice(0, 200), when: typeof t.when === 'string' ? t.when.slice(0, 100) : '' }));
     }
-    const ids = new Set(SHOP.map((i) => i.id));
+    const ids = new Set([...SHOP, ...PETS].map((i) => i.id)); // старые pet-* не входят: монеты возвращаются
     if (Array.isArray(data.owned)) state.owned = [...new Set(data.owned.filter((id) => ids.has(id)))];
     for (const item of SHOP) {
       if (data.equipped?.[item.slot] === item.id && state.owned.includes(item.id)) state.equipped[item.slot] = item.id;
@@ -237,13 +335,31 @@
     for (const key of ['outfit', 'hair', 'skin']) {
       if (LOOK[key].some(([value]) => value === look[key])) state.look[key] = look[key];
     }
+    for (const key of ['figure', 'hairStyle']) {
+      if (LOOK[key].some(([value]) => value === look[key])) state.look[key] = look[key];
+    }
+    if (PET_BY[data.pet] && (data.pet === 'kitten' || state.owned.includes(data.pet)
+      || (data.pet === 'axolotl' && streakCalc(state.log.map((e) => e.date), '').best >= AXOLOTL_STREAK))) state.pet = data.pet;
+    if (data.ownedAt && typeof data.ownedAt === 'object') {
+      for (const [id, d] of Object.entries(data.ownedAt)) if (state.owned.includes(id) && validDate(d)) state.ownedAt[id] = d;
+    }
+    if (Array.isArray(data.perks)) {
+      for (const p of data.perks) {
+        if (p && PERK_BY[p.id] && validDate(p.date) && !state.perks.some((x) => x.id === p.id)) state.perks.push({ id: p.id, date: p.date });
+      }
+    }
+    const set = data.settings || {};
+    for (const key of ['sound', 'vibrate']) if (typeof set[key] === 'boolean') state.settings[key] = set[key];
+    if (set.theme === 'dark' || set.theme === 'light') state.settings.theme = set.theme;
     const t = data.timer;
     if (t && CATS[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start };
     return state;
   }
 
   const api = {
-    CATS, SHOP, LOOK, MAX_SEED, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, AWARD_COINS,
+    CATS, SHOP, PETS, PERKS, LOOK, MAX_SEED, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, BOSS_HP, AWARD_COINS,
+    CRIT_BASE, CRIT_COINS, CRIT_DAY_MAX, COMBO_STEP, COMBO_MAX_STEP, COMBO_DAY_MAX, DAILY_BOSS_HP, DAILY_BOSS_COINS, PERK_EVERY,
+    fnv1a32,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     makeEntry, emptyState, parseState,
   };

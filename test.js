@@ -39,8 +39,10 @@ assert.match(say([rec('2026-03-11', 'код', 20)]), /осталось 10 мин
 assert.strictEqual(G.parseState(JSON.stringify({ log: [], tasks: [{ id: 1, category: 'код', text: 'a', when: 'утром' }] })).tasks[0].when, 'утром');
 // квесты, монеты, покупки
 const full = sum([rec('2026-03-10', 'код', 30), rec('2026-03-10', 'учеба', 30), rec('2026-03-10', 'спорт', 20)]);
-assert.strictEqual(full.coinsEarned, 30 + 2 * 50); // 3 квеста + «Первый шаг» и «Гармония»
-assert.strictEqual(G.coins(full, ['pet-dog']), 30);
+assert.strictEqual(full.comboCoins, 0 + 2 + 4); // три записи ≥15 минут: комбо 2 и 4
+assert.strictEqual(full.coinsEarned, 30 + 2 * 50 + full.comboCoins + full.crits.coins); // 3 квеста + «Первый шаг» и «Гармония»
+assert.strictEqual(G.coins(full, []), full.coinsEarned);
+assert.strictEqual(G.coins(full, ['visor']), Math.max(0, full.coinsEarned - 180));
 // облик: старое сохранение без look получает облик по умолчанию, мусор отбрасывается,
 // снятые с продажи футболки исчезают из покупок, и монеты за них возвращаются
 const old = G.parseState(JSON.stringify({ log: [], owned: ['shirt-red', 'cape'], equipped: { shirt: 'shirt-red' } }));
@@ -48,14 +50,14 @@ assert.deepStrictEqual(old.look, G.emptyState().look);
 assert.deepStrictEqual(old.owned, ['cape']);
 assert.deepStrictEqual(old.equipped, {});
 const look = G.parseState(JSON.stringify({ log: [], look: { cls: 'coder', outfit: '#24262d', hair: '"/><script>', skin: 'red' } })).look;
-assert.deepStrictEqual(look, { style: 'classic', seed: 0, cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0] });
+assert.deepStrictEqual(look, { style: 'classic', seed: 0, cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
 assert.strictEqual(G.parseState(JSON.stringify({ log: [], look: { cls: 'god' } })).look.cls, 'universal');
 // стиль рисовки и номер лица: только из списка и в пределах
 const st = (look) => G.parseState(JSON.stringify({ log: [], look })).look;
 assert.strictEqual(st({ style: '3d' }).style, '3d');
 assert.deepStrictEqual([st({ style: 'peeps', seed: 42 }).style, st({ style: 'peeps', seed: 42 }).seed], ['peeps', 42]);
 assert.deepStrictEqual([st({ style: '<svg>', seed: -1 }).style, st({ style: 'x', seed: 1.5 }).seed, st({ seed: 99999 }).seed], ['classic', 0, 0]);
-assert.strictEqual(G.coins(full, ['pet-dragon']), 0);
+assert.strictEqual(G.coins(full, ['wings']), 0);
 // босс недели считает только текущую неделю
 assert.strictEqual(sum([rec('2026-03-02', 'код', 240)]).boss.damage, 0);
 assert.strictEqual(sum([rec('2026-03-09', 'код', 240)]).boss.damage, 360);
@@ -78,5 +80,117 @@ assert.deepStrictEqual(imported.equipped, { cape: 'cape' });
 assert.throws(() => G.parseState('{"a":1}'));
 assert.throws(() => G.parseState('не json'));
 assert.throws(() => G.parseState('{"log":[{"category":"код","minutes":-5,"date":"2026-03-10"}]}'));
+
+// ---------- v2: питомцы, комбо, криты, боссы, перки, заморозки ----------
+const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg || ''} ${a} != ${b}`);
+const D = '2026-03-10';
+const xpOf = (log, cat) => sum(log).stats[cat].xp;
+// каждый питомец с бонусом к XP: бонус только у записи с этим pet
+for (const [pet, cat, mult] of [['kitten', 'код', 1.1], ['cyberowl', 'учеба', 1.15], ['firefox', 'спорт', 1.15], ['axolotl', 'код', 1.1], ['axolotl', 'спорт', 1.1]]) {
+  const base = xpOf([rec(D, cat, 30)], cat);
+  near(xpOf([rec(D, cat, 30, { pet })], cat), base * mult, pet);
+  near(xpOf([rec(D, cat, 30, { pet }), rec(D, cat, 10)], cat), base * mult + xpOf([rec(D, cat, 10)], cat), `${pet} без питомца`);
+}
+near(xpOf([rec(D, 'учеба', 30, { pet: 'kitten' })], 'учеба'), 30, 'котёнок только «Код»');
+near(xpOf([rec(D, 'код', 30, { pet: 'cyberowl' })], 'код'), 45, 'сова только «Учёба»');
+// смена активного питомца не трогает старые записи
+const switched = G.parseState(JSON.stringify({ log: [rec('2026-03-09', 'код', 60, { pet: 'kitten' })], owned: ['firefox'], pet: 'firefox' }));
+assert.strictEqual(switched.pet, 'firefox');
+near(G.summary(switched.log, D).stats['код'].xp, 60 * 1.5 * 1.1, 'смена питомца');
+// робо-пёс: квест, закрытый записью с робо-псом, даёт 12 монет (с «Торговцем» 13)
+const plainQ = G.summary([rec(D, 'код', 20), rec(D, 'код', 10)], D).coinsEarned;
+assert.strictEqual(G.summary([rec(D, 'код', 20), rec(D, 'код', 10, { pet: 'robodog' })], D).coinsEarned - plainQ, 2);
+assert.strictEqual(G.summary([rec(D, 'код', 20, { pet: 'robodog' }), rec(D, 'код', 10)], D).coinsEarned - plainQ, 0);
+assert.strictEqual(G.summary([rec(D, 'код', 30, { pet: 'robodog' })], D, { perks: [{ id: 'merchant', date: D }] }).coinsEarned
+  - G.summary([rec(D, 'код', 30)], D).coinsEarned, 3);
+// дракон: урон по боссу ×1.15 и больше шанс крита
+near(G.summary([rec(D, 'код', 60, { pet: 'focusdragon' })], D).boss.damage, 90 * 1.15, 'урон дракона');
+near(G.summary([rec(D, 'код', 60)], D).boss.damage, 90);
+const roll = (m) => G.fnv1a32(`${D}|код|${m}||1`) / 2 ** 32;
+const mid = Array.from({ length: 200 }, (_, i) => i + 15).find((m) => roll(m) >= 0.10 && roll(m) < 0.15);
+assert.ok(mid, 'нашлась запись с roll между 0.10 и 0.15');
+assert.strictEqual(G.summary([rec(D, 'код', mid)], D).crits.total, 0);
+assert.strictEqual(G.summary([rec(D, 'код', mid, { pet: 'focusdragon' })], D).crits.total, 1);
+assert.strictEqual(G.summary([rec(D, 'код', mid)], D, { perks: [{ id: 'lucky', date: D }] }).crits.total, 1); // 0.10 + 0.05
+// аксолотль: серия 14 открывает его бесплатно
+const streakLog = (start, n) => Array.from({ length: n }, (_, i) => rec(G.shiftDay(start, i), 'код', 20));
+const s14 = G.summary(streakLog('2026-03-01', 14), '2026-03-14');
+assert.ok(s14.petsUnlocked.includes('axolotl'));
+assert.ok(!G.summary(streakLog('2026-03-01', 13), '2026-03-13').petsUnlocked.includes('axolotl'));
+assert.deepStrictEqual(G.summary([], D, { owned: ['cyberowl'] }).petsUnlocked, ['kitten', 'cyberowl']);
+assert.strictEqual(G.coins(s14, []), s14.coinsEarned);
+assert.strictEqual(G.coins(s14, ['axolotl']), Math.max(0, s14.coinsEarned - 1000));
+// заморозка: два пропуска подряд (15 и 16 марта) спасают серию, но только после даты источника
+const gapLog = [...streakLog('2026-03-01', 14), rec('2026-03-17', 'код', 20)];
+const frozen = G.summary(gapLog, '2026-03-17');
+assert.deepStrictEqual([frozen.streak.current, frozen.freezesUsed], [15, 1]);
+assert.strictEqual(G.summary(gapLog.slice(1), '2026-03-17').streak.current, 1); // серия 13: аксолотль закрыт
+const late = G.summary(gapLog, '2026-03-17', { owned: ['axolotl'], ownedAt: { axolotl: '2026-03-16' } }); // куплен уже после пропуска
+assert.deepStrictEqual([late.freezesUsed, late.streak.current], [0, 1]);
+const iron = (date) => G.summary([rec('2026-03-01', 'код', 20), rec('2026-03-04', 'код', 20)], '2026-03-04', { perks: [{ id: 'iron', date }] });
+assert.strictEqual(iron('2026-03-01').streak.current, 2);
+assert.strictEqual(iron('2026-03-02').streak.current, 1);
+// одна заморозка на ISO-неделю: два двойных пропуска в одной неделе не прощаются дважды
+const twice = G.summary([rec('2026-03-02', 'код', 20), rec('2026-03-05', 'код', 20), rec('2026-03-08', 'код', 20)], '2026-03-08', { perks: [{ id: 'iron', date: '2026-03-01' }] });
+assert.deepStrictEqual([twice.freezesUsed, twice.streak.current], [1, 1]);
+// комбо: 5 записей по 15 минут = 2+4+6+8; 10 записей — всё равно 20; короткие записи не считаются
+const many = (n, minutes) => Array.from({ length: n }, (_, i) => rec(D, 'код', minutes, { note: `n${i}` }));
+assert.strictEqual(sum(many(5, 15)).comboCoins, 20);
+assert.strictEqual(sum(many(10, 15)).comboCoins, 20);
+assert.deepStrictEqual(sum(many(5, 15)).combo, { today: 5, coinsToday: 20 });
+const short = sum(many(8, 14));
+assert.deepStrictEqual([short.comboCoins, short.combo.today, short.crits.total], [0, 0, 0]);
+// крит детерминирован, не больше 3 в день
+const lucky = { perks: [{ id: 'lucky', date: D }] };
+const manyLog = Array.from({ length: 40 }, (_, i) => rec(D, 'код', 15, { note: `n${i}`, pet: 'focusdragon' }));
+const wins = manyLog.filter((e, i) => G.fnv1a32(`${D}|код|15|n${i}|${i + 1}`) / 2 ** 32 < 0.25).length;
+assert.ok(wins > 3, 'без лимита крит выпал бы чаще 3 раз');
+const cr = G.summary(manyLog, D, lucky);
+assert.deepStrictEqual(cr.crits, { total: 3, today: 3, coins: 45 });
+assert.deepStrictEqual(G.summary(manyLog, D, lucky), cr);
+// перки: бонус только с даты выбора; очки перков по формуле
+const pl = [rec('2026-03-09', 'код', 60), rec(D, 'код', 60)];
+near(G.summary(pl, D, { perks: [{ id: 'focus', date: D }] }).stats['код'].xp, 90 + 90 * 1.05, 'перк с даты');
+near(G.summary(pl, D, { perks: [{ id: 'slayer', date: D }] }).boss.damage, 90 + 90 * 1.1, 'охотник');
+const grind = [];
+for (let i = 0; i < 30; i++) for (const [c, m] of [['код', 240], ['учеба', 120], ['спорт', 60]]) grind.push(rec(G.shiftDay('2026-02-01', i), c, m));
+const pp = G.summary(grind, '2026-03-02', { perks: [{ id: 'focus', date: '2026-02-01' }] });
+assert.strictEqual(pp.perkPoints.total, Math.floor((pp.levels - 3) / 4));
+assert.ok(pp.perkPoints.total > 0);
+assert.deepStrictEqual([pp.perkPoints.used, pp.perkPoints.free], [1, pp.perkPoints.total - 1]);
+assert.strictEqual(sum([]).perkPoints.total, 0);
+// боссы: дневной (150 HP, +20 монет) и недельный с флагом defeated
+assert.deepStrictEqual(sum([rec(D, 'код', 100)]).dailyBoss, { hp: 150, damage: 150, defeated: true });
+assert.deepStrictEqual(sum([rec(D, 'код', 99)]).dailyBoss, { hp: 150, damage: 148.5, defeated: false });
+assert.strictEqual(sum([rec(D, 'код', 100)]).coinsEarned - sum([rec(D, 'код', 99)]).coinsEarned, 20 + sum([rec(D, 'код', 100)]).comboCoins - sum([rec(D, 'код', 99)]).comboCoins
+  + sum([rec(D, 'код', 100)]).crits.coins - sum([rec(D, 'код', 99)]).crits.coins);
+assert.strictEqual(sum([rec('2026-03-09', 'код', 240)]).boss.defeated, false);
+assert.strictEqual(sum(Array.from({ length: 3 }, (_, i) => rec(G.shiftDay('2026-03-09', i), 'код', 240))).boss.defeated, true);
+// миграция: старые сохранения грузятся, мусор отбрасывается
+const v1 = G.parseState(JSON.stringify({ log: [rec(D, 'код', 30, { note: '', done: false })], owned: ['cape'], equipped: { cape: 'cape' }, name: 'Аня' }));
+assert.deepStrictEqual([v1.pet, v1.perks, v1.ownedAt, v1.settings], ['kitten', [], {}, { sound: true, vibrate: true, theme: 'dark' }]);
+assert.strictEqual('pet' in v1.log[0], false);
+const withPets = G.parseState(JSON.stringify({ log: [rec(D, 'код', 30)], owned: ['pet-dog', 'pet-dragon'], equipped: { pet: 'pet-dog' } }));
+assert.deepStrictEqual(withPets.owned, []);
+assert.strictEqual(G.coins(full, withPets.owned), full.coinsEarned);
+const junk = G.parseState(JSON.stringify({
+  log: [rec(D, 'код', 30, { pet: '"><script>' }), rec(D, 'код', 30, { pet: 'robodog' })],
+  pet: '<svg>', owned: ['firefox', 'cape'], ownedAt: { firefox: '2026-03-01', cape: 'вчера', robodog: '2026-03-01' },
+  perks: [{ id: 'focus', date: D }, { id: 'focus', date: '2026-03-11' }, { id: 'hack', date: D }, { id: 'lucky', date: '2026-13-45' }, null, 'x'],
+  settings: { sound: 'yes', vibrate: false, theme: 'neon' },
+  look: { figure: 'giant', hairStyle: '<b>' },
+}));
+assert.deepStrictEqual([junk.log[0].pet, junk.log[1].pet, junk.pet], [undefined, 'robodog', 'kitten']);
+assert.deepStrictEqual(junk.ownedAt, { firefox: '2026-03-01' });
+assert.deepStrictEqual(junk.perks, [{ id: 'focus', date: D }]);
+assert.deepStrictEqual(junk.settings, { sound: true, vibrate: false, theme: 'dark' });
+assert.deepStrictEqual([junk.look.figure, junk.look.hairStyle], ['standard', 'short']);
+const good = G.parseState(JSON.stringify({ log: [], owned: ['firefox'], pet: 'firefox', settings: { sound: false, vibrate: true, theme: 'light' }, look: { figure: 'slim', hairStyle: 'bun' } }));
+assert.deepStrictEqual([good.pet, good.settings.theme, good.look.figure, good.look.hairStyle], ['firefox', 'light', 'slim', 'bun']);
+assert.strictEqual(G.parseState(JSON.stringify({ log: [], pet: 'cyberowl' })).pet, 'kitten'); // не куплен
+assert.strictEqual(G.parseState(JSON.stringify({ log: streakLog('2026-03-01', 14), pet: 'axolotl' })).pet, 'axolotl'); // открыт серией
+assert.strictEqual(G.makeEntry({ category: 'код', minutes: 20, date: D, pet: 'robodog' }).pet, 'robodog');
+assert.strictEqual('pet' in G.makeEntry({ category: 'код', minutes: 20, date: D, pet: 'dog' }), false);
+assert.deepStrictEqual(G.emptyState().perks, []);
 
 console.log('все тесты пройдены');

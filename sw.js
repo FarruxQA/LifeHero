@@ -1,13 +1,19 @@
 // Сначала сеть, чтобы обновления доходили сразу; кэш нужен для работы без интернета.
-const CACHE = 'lifehero-v2';
-const FILES = ['./', 'index.html', 'style.css', 'logic.js', 'avatar.js', 'app.js', 'heads.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+// Любой новый файл игры добавляй в FILES и поднимай CACHE_NAME (см. CLAUDE.md).
+const CACHE_NAME = 'lifehero-v3';
+const FILES = [
+  './', 'index.html', 'style.css', 'logic.js', 'avatar.js', 'pets.js', 'sound.js', 'app.js', 'heads.js',
+  'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+  'img/3d/coder.webp', 'img/3d/scholar.webp', 'img/3d/athlete.webp', 'img/3d/universal.webp',
+];
+// vendor/dicebear/* (около 1 МБ) кэшируется при первом запросе: его грузят только стили DiceBear.
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lifehero-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lifehero-') && k !== CACHE_NAME).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
@@ -17,7 +23,7 @@ self.addEventListener('fetch', (e) => {
     .then((res) => {
       if (res.ok) {
         const copy = res.clone();
-        e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)));
+        e.waitUntil(caches.open(CACHE_NAME).then((c) => c.put(e.request, copy)));
       }
       return res;
     })

@@ -1,8 +1,9 @@
 (function () {
   'use strict';
   const G = window.Game;
-  const KEY = 'lifehero-v1';
+  const KEY = 'lifehero-v1';   // ключ не меняем: так старые сохранения подхватываются сами
   const $ = (id) => document.getElementById(id);
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Всё хранение идёт через load и save: сюда позже подключается сервер.
   let storageBroken = false;
@@ -26,8 +27,10 @@
   let state = load();
   let category = 'код';
   let pendingTask = null;
+  let petMood = null, petMoodUntil = 0;   // временное состояние питомца после события
   const today = () => G.dayKey(new Date());
-  const summary = () => G.summary(state.log, today());
+  const summary = () => G.summary(state.log, today(), { perks: state.perks, owned: state.owned, ownedAt: state.ownedAt });
+  const petInfo = (id) => G.PETS.find((p) => p.id === id) || G.PETS[0];
 
   // Текст пользователя попадает в страницу только через textContent.
   function el(tag, props = {}, ...children) {
@@ -36,6 +39,7 @@
     return node;
   }
   const button = (text, onclick, cls = '') => el('button', { type: 'button', textContent: text, onclick, className: cls });
+  const pressed = (node, on) => { node.setAttribute('aria-pressed', on); return node; };
   const bar = (value, max, label) => el('progress', { value: Math.min(value, max), max, ariaLabel: label });
   const empty = (text) => el('li', { className: 'muted', textContent: text });
   const fmt = (n) => String(Math.round(n * 10) / 10);
@@ -49,8 +53,29 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), 5000);
   }
 
+  // Звук и вибрация уважают настройки игрока.
+  function applySettings() {
+    document.documentElement.dataset.theme = state.settings.theme;
+    document.querySelector('meta[name="theme-color"]').content = state.settings.theme === 'light' ? '#f4f5fa' : '#12131a';
+    window.Sound?.configure({ sound: state.settings.sound, vibrate: state.settings.vibrate });
+  }
+  const sfx = (name, pattern) => { window.Sound?.play(name); if (pattern) window.Sound?.vibrate(pattern); };
+
+  // Всплывающие цифры над героем.
+  function floatNum(text, kind, delay = 0) {
+    if (reduceMotion()) return;
+    setTimeout(() => {
+      const n = el('span', { className: `float-num float-${kind}`, textContent: text });
+      n.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 80)}px`);
+      $('floats').append(n);
+      setTimeout(() => n.remove(), 1300);
+    }, delay);
+  }
+
+  function setMood(mood, ms) { petMood = mood; petMoodUntil = Date.now() + ms; setTimeout(render, ms + 50); }
+
   function addEntry(input) {
-    const entry = G.makeEntry(input);
+    const entry = G.makeEntry({ ...input, pet: state.pet });
     const before = summary();
     state.log.push(entry);
     const after = summary();
@@ -58,29 +83,44 @@
 
     const stat = G.CATS[entry.category].stat;
     const was = before.stats[entry.category], now = after.stats[entry.category];
-    const lines = [`+${fmt(now.xp - was.xp)} XP → ${stat}`];
+    const xp = now.xp - was.xp, coins = after.coinsEarned - before.coinsEarned;
+    const crit = after.crits.total > before.crits.total;
+    const levelUp = now.level > was.level;
+    const lines = [`+${fmt(xp)} XP → ${stat}`];
     const used = G.byDay(state.log)[entry.date][entry.category].minutes;
     if (used > G.CATS[entry.category].limit) lines.push(`Дневной лимит ${G.CATS[entry.category].limit} мин: лишнее не даёт опыта`);
-    if (now.level > was.level) lines.push(`🎉 ${stat}: уровень ${now.level}`);
+    if (crit) lines.push(`💥 Критический успех! +${G.CRIT_COINS} монет`);
+    if (entry.date === today() && after.combo.today >= 2) lines.push(`⚡ Комбо ×${after.combo.today}`);
+    if (levelUp) lines.push(`🎉 ${stat}: уровень ${now.level}`);
     if (after.title !== before.title) lines.push(`👑 Новое звание: ${after.title}`);
+    if (after.dailyBoss.defeated && !before.dailyBoss.defeated) lines.push(`👾 Босс дня побеждён! +${G.DAILY_BOSS_COINS} монет`);
+    if (after.boss.defeated && !before.boss.defeated) lines.push(`👹 Босс недели побеждён! +${G.BOSS_COINS} монет`);
     for (const a of after.awards) if (a.got && !before.awards.find((x) => x.id === a.id).got) lines.push(`${a.icon} Награда «${a.name}»`);
-    if (after.coinsEarned > before.coinsEarned) lines.push(`🪙 +${after.coinsEarned - before.coinsEarned} монет`);
+    if (coins > 0) lines.push(`🪙 +${coins} монет`);
     toast(lines.join('\n'));
-    const levelUp = now.level > was.level;
+
+    floatNum(`+${fmt(xp)} XP`, 'xp');
+    if (coins > 0) floatNum(`+${coins} 🪙`, crit ? 'crit' : 'coin', 250);
+    if (levelUp) { sfx('levelup', [40, 60, 80]); setMood('celebrate', 3500); }
+    else if (crit) { sfx('crit', [30, 40, 30]); setMood('happy', 2500); }
+    else { sfx('done', 25); setMood('happy', 2500); }
+    if (after.boss.defeated !== before.boss.defeated || after.dailyBoss.defeated !== before.dailyBoss.defeated) {
+      sfx('boss'); $('boss-card').classList.remove('boss-hit'); void $('boss-card').offsetWidth; $('boss-card').classList.add('boss-hit');
+    }
     if (levelUp) {
       $('hero-card').classList.remove('levelup');
       void $('hero-card').offsetWidth;
       $('hero-card').classList.add('levelup');
     }
     // Праздник после render(): иначе перерисовка аватара сотрёт прыжок.
-    requestAnimationFrame(() => celebrate(levelUp ? 36 : 14, levelUp ? '#ffd34d' : G.LOOK.cls.find((c) => c.id === state.look.cls).color));
+    requestAnimationFrame(() => celebrate(levelUp ? 36 : crit ? 24 : 14, levelUp || crit ? '#ffd34d' : G.LOOK.cls.find((c) => c.id === state.look.cls).color));
   }
 
-  // Частицы и прыжок героя. Чисто визуально: опыт за них не даётся.
+  // Частицы и прыжок героя. Чисто визуально: ни опыта, ни монет за них нет.
   function celebrate(count, color) {
     const hop = document.querySelector('#avatar .hop');
     if (hop) { hop.classList.remove('jump'); void hop.getBoundingClientRect(); hop.classList.add('jump'); }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reduceMotion()) return;
     const box = $('sparks');
     for (let i = 0; i < count; i++) {
       const p = el('i', {});
@@ -93,42 +133,41 @@
     }
   }
 
-  // Облик: класс, одежда, волосы, кожа. Бесплатно и без влияния на опыт.
-  function renderLook() {
-    $('styles').replaceChildren(...G.LOOK.style.map((st) => {
-      const b = button(st.name, () => { state.look.style = st.id; save(); render(); });
-      b.setAttribute('aria-pressed', state.look.style === st.id);
-      return b;
-    }));
-    $('new-face').hidden = state.look.style === 'classic' || state.look.style === '3d';
-    $('classes').replaceChildren(...G.LOOK.cls.map((c) => {
-      const b = button(`${c.icon} ${c.name}`, () => { state.look.cls = c.id; save(); render(); });
-      b.setAttribute('aria-pressed', state.look.cls === c.id);
-      return b;
-    }));
-    for (const key of ['outfit', 'hair', 'skin']) {
-      $(`sw-${key}`).replaceChildren(...G.LOOK[key].map(([value, name]) => {
-        const b = button('', () => { state.look[key] = value; save(); render(); }, 'swatch');
-        b.style.background = value;
-        b.setAttribute('aria-label', name);
-        b.setAttribute('aria-pressed', state.look[key] === value);
-        return b;
-      }));
-    }
+  function petState(s) {
+    if (petMood && Date.now() < petMoodUntil) return petMood;
+    if (!Object.keys(s.today).length) return 'sleep';
+    return s.streak.current >= 3 ? 'cheer' : 'idle';
   }
+  const sceneOpts = (s) => ({ equipped: state.equipped, shop: G.SHOP, look: state.look, classes: G.LOOK.cls, pet: state.pet, petState: petState(s) });
 
   function renderHero(s) {
-    $('avatar').innerHTML = window.Avatar.render(s, state.equipped, G.SHOP, state.look, G.LOOK.cls); // только константы и числа
-    const phrase = `🐱 ${G.coach(s, state.log, today())}`;
+    $('avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // только константы, числа и проверенные значения
+    const phrase = `${petInfo(state.pet).icon} ${G.coach(s, state.log, today())}`;
     if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
     $('rank').textContent = `${s.title} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
     $('streak').textContent = `🔥 ${s.streak.current}`;
     $('coins').textContent = `🪙 ${G.coins(s, state.owned)}`;
+    $('combo').hidden = s.combo.today < 2;
+    $('combo').textContent = `⚡ Комбо ×${s.combo.today}`;
     $('stats').replaceChildren(...Object.entries(s.stats).map(([id, v]) => el('div', { className: 'stat' },
       el('div', {}, el('b', { textContent: `${G.CATS[id].icon} ${G.CATS[id].stat} · ур. ${v.level}` }),
         el('small', { textContent: `ещё ${fmt(v.left)} XP` })),
       bar(v.into, v.need, `${G.CATS[id].stat}: прогресс уровня`))));
+    const p = petInfo(state.pet);
+    const buffs = [[p.icon, `${p.name}: ${p.text}`]];
+    for (const chosen of state.perks) {
+      const perk = G.PERKS.find((x) => x.id === chosen.id);
+      if (perk) buffs.push([perk.icon, `${perk.name}: ${perk.text}`]);
+    }
+    if (s.combo.today >= 2) buffs.push(['⚡', `Комбо ×${s.combo.today}: +${s.combo.coinsToday} монет сегодня`]);
+    if (s.freezesUsed) buffs.push(['🧊', `Заморозки спасли серию: ${s.freezesUsed} раз`]);
+    $('buffs').replaceChildren(...buffs.map(([icon, text]) => el('li', { className: 'buff' }, el('span', { textContent: icon }), el('span', { textContent: text }))));
+  }
+
+  function bossBlock(box, b, text) {
+    box.replaceChildren(el('p', { textContent: text }), bar(b.hp - Math.min(b.damage, b.hp), b.hp, 'Здоровье босса'));
+    box.lastChild.classList.add('boss');
   }
 
   function renderToday(s) {
@@ -136,14 +175,12 @@
       const m = s.today[id]?.minutes || 0;
       return el('li', { className: m >= c.quest ? 'got' : '' },
         el('div', {}, el('b', { textContent: `${m >= c.quest ? '✅' : c.icon} ${c.label}: ${c.quest} мин` }),
-          el('small', { textContent: `${Math.min(m, c.quest)}/${c.quest} · 🪙 ${G.QUEST_COINS}` })),
+          el('small', { textContent: `${Math.min(m, c.quest)}/${c.quest} · 🪙 ${G.QUEST_COINS}+` })),
         bar(m, c.quest, `Квест «${c.label}»`));
     }));
-    const { hp, damage } = s.boss;
-    $('boss').replaceChildren(
-      el('p', { textContent: damage >= hp ? `🏆 Босс побеждён! +${G.BOSS_COINS} монет` : `Осталось ${fmt(hp - damage)} из ${hp} здоровья. Каждый XP за эту неделю — удар.` }),
-      bar(hp - damage, hp, 'Здоровье босса'));
-    $('boss').lastChild.classList.add('boss');
+    const d = s.dailyBoss, w = s.boss;
+    bossBlock($('daily-boss'), d, d.defeated ? `🏆 Побеждён! +${G.DAILY_BOSS_COINS} монет` : `Осталось ${fmt(d.hp - d.damage)} из ${d.hp}. Каждый XP за сегодня — удар.`);
+    bossBlock($('boss'), w, w.defeated ? `🏆 Побеждён! +${G.BOSS_COINS} монет` : `Осталось ${fmt(w.hp - w.damage)} из ${w.hp}. Каждый XP за эту неделю — удар.`);
   }
 
   function renderTasks() {
@@ -180,7 +217,7 @@
     }));
     const recent = state.log.map((e, i) => [e, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).slice(0, 50);
     $('log').replaceChildren(...(recent.length ? recent.map(([e, i]) => el('li', { className: 'row' },
-      el('span', {}, el('b', { textContent: `${G.CATS[e.category].icon} ${e.minutes} мин${e.done ? ' ✅' : ''}` }),
+      el('span', {}, el('b', { textContent: `${G.CATS[e.category].icon} ${e.minutes} мин${e.done ? ' ✅' : ''}${e.pet ? ' ' + petInfo(e.pet).icon : ''}` }),
         el('small', { textContent: ` ${e.date}${e.note ? ' · ' + e.note : ''}` })),
       button('✕', () => {
         if (!confirm('Удалить эту запись? Опыт и монеты пересчитаются.')) return;
@@ -188,6 +225,13 @@
         save(); render();
       }, 'ghost')))
       : [empty('Здесь появятся твои дела.')]));
+  }
+
+  function buy(id, price, s) {
+    if (G.coins(s, state.owned) < price) return false;
+    state.owned.push(id);
+    state.ownedAt[id] = today();
+    return true;
   }
 
   function renderShop(s) {
@@ -200,14 +244,115 @@
           save(); render();
         })
         : button(`Купить · 🪙 ${item.price}`, () => {
-          state.owned.push(item.id);
+          if (!buy(item.id, item.price, s)) return;
           state.equipped[item.slot] = item.id;
           save(); render();
           toast(`Куплено: ${item.name}`);
+          sfx('done', 20);
           celebrate(20, '#ffd34d');
         }, 'primary');
       if (!owned && balance < item.price) action.disabled = true;
       return el('li', { className: 'row' }, el('span', { textContent: item.name }), action);
+    }));
+    // Экипировка в Студии: только купленное, надеть или снять одним нажатием.
+    const mine = G.SHOP.filter((i) => state.owned.includes(i.id));
+    $('gear').replaceChildren(...(mine.length ? mine.map((item) => {
+      const on = state.equipped[item.slot] === item.id;
+      return el('li', { className: 'row' }, el('span', { textContent: item.name }),
+        pressed(button(on ? 'Надето' : 'Надеть', () => {
+          if (on) delete state.equipped[item.slot]; else state.equipped[item.slot] = item.id;
+          save(); render();
+        }), on));
+    }) : [empty('Пока ничего нет. Купи вещи в магазине ниже.')]));
+  }
+
+  // Студия героя: живой предпросмотр и все параметры облика.
+  const PRESETS = [
+    { name: '💻 Ночной кодер', look: { style: 'classic', cls: 'coder', figure: 'slim', hairStyle: 'spiky', outfit: '#24262d', hair: '#1b1d26', skin: '#e2a77a' } },
+    { name: '📚 Отличница', look: { style: 'classic', cls: 'scholar', figure: 'standard', hairStyle: 'bun', outfit: '#3e7bfa', hair: '#b5502b', skin: '#f6cba5' } },
+    { name: '💪 Атлет', look: { style: 'classic', cls: 'athlete', figure: 'broad', hairStyle: 'short', outfit: '#e5484d', hair: '#4a2f22', skin: '#b97a4f' } },
+    { name: '🛡️ Рыцарь 3D', look: { style: '3d', cls: 'universal' } },
+    { name: '🎨 Мультяшка', look: { style: 'adventurer', cls: 'universal', hair: '#ff5c8a', skin: '#f6cba5' } },
+  ];
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  function setLook(patch) {
+    Object.assign(state.look, patch);
+    save(); render();
+    sfx('click', 10);
+  }
+  function optionRow(box, items, key, label = (x) => x[1], value = (x) => x[0]) {
+    $(box).replaceChildren(...items.map((x) => pressed(button(label(x), () => setLook({ [key]: value(x) })), state.look[key] === value(x))));
+  }
+
+  function renderStudio(s) {
+    $('studio-avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // те же проверенные значения, что и у героя
+    $('presets').replaceChildren(...PRESETS.map((p) => button(p.name, () => setLook(p.look))));
+    optionRow('styles', G.LOOK.style, 'style', (x) => x.name, (x) => x.id);
+    $('new-face').hidden = state.look.style === 'classic' || state.look.style === '3d';
+    optionRow('classes', G.LOOK.cls, 'cls', (x) => `${x.icon} ${x.name}`, (x) => x.id);
+    $('classic-only').hidden = state.look.style !== 'classic';
+    optionRow('figures', G.LOOK.figure, 'figure');
+    optionRow('hairstyles', G.LOOK.hairStyle, 'hairStyle');
+    for (const key of ['outfit', 'hair', 'skin']) {
+      $(`sw-${key}`).replaceChildren(...G.LOOK[key].map(([value, name]) => {
+        const b = pressed(button('', () => setLook({ [key]: value }), 'swatch'), state.look[key] === value);
+        b.style.background = value;
+        b.setAttribute('aria-label', name);
+        return b;
+      }));
+    }
+  }
+
+  function petSvg(id, mood) {
+    return `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">${window.Pets ? window.Pets.render(id, mood) : ''}</svg>`;
+  }
+
+  function renderPets(s) {
+    const balance = G.coins(s, state.owned);
+    $('pet-grid').replaceChildren(...G.PETS.map((p) => {
+      const has = p.price === 0 || state.owned.includes(p.id) || s.petsUnlocked.includes(p.id);
+      const active = state.pet === p.id;
+      const art = el('div', {});
+      art.innerHTML = petSvg(p.id, active ? petState(s) : 'idle'); // только константы
+      const how = p.unlockStreak ? `🪙 ${p.price} или серия ${p.unlockStreak} дней` : `🪙 ${p.price}`;
+      const action = has
+        ? button(active ? '✅ Активен' : 'Выбрать', () => {
+          state.pet = p.id;
+          save(); render();
+          sfx(`pet:${p.id}`, 15);
+          toast(`${p.icon} ${p.name} теперь с тобой. Бонус: ${p.text}`);
+        }, active ? '' : 'primary')
+        : button(`Открыть · ${how}`, () => {
+          if (!buy(p.id, p.price, s)) return;
+          state.pet = p.id;
+          save(); render();
+          sfx(`pet:${p.id}`, [20, 40, 20]);
+          celebrate(24, '#ffd34d');
+          toast(`${p.icon} ${p.name} в твоей команде!`);
+        }, 'primary');
+      if (!has && balance < p.price) action.disabled = true;
+      const card = el('div', { className: `pet-card${has ? '' : ' locked'}` }, art,
+        el('b', { textContent: `${p.icon} ${p.name}` }), el('small', { textContent: p.text }), action);
+      card.setAttribute('aria-pressed', active);
+      return card;
+    }));
+
+    const pts = s.perkPoints;
+    $('perk-info').textContent = `Очко перка — за каждые ${G.PERK_EVERY} уровня. Свободно: ${pts.free} из ${pts.total}. Перк действует с дня выбора, выбор навсегда.`;
+    $('perk-grid').replaceChildren(...G.PERKS.map((perk) => {
+      const taken = state.perks.some((x) => x.id === perk.id);
+      const b = pressed(el('button', { type: 'button', className: 'perk' },
+        el('b', { textContent: `${perk.icon} ${perk.name}` }), el('small', { textContent: perk.text })), taken);
+      b.disabled = !taken && pts.free < 1;
+      b.onclick = () => {
+        if (taken || pts.free < 1) return;
+        if (!confirm(`Выбрать перк «${perk.name}»? Отменить выбор нельзя.`)) return;
+        state.perks.push({ id: perk.id, date: today() });
+        save(); render();
+        sfx('levelup', 30);
+        toast(`${perk.icon} Перк «${perk.name}» открыт`);
+      };
+      return b;
     }));
   }
 
@@ -215,6 +360,25 @@
     $('awards').replaceChildren(...s.awards.map((a) => el('li', { className: `row ${a.got ? 'got' : 'locked'}` },
       el('span', {}, el('b', { textContent: `${a.got ? a.icon : '🔒'} ${a.name}` }), el('small', { textContent: ` ${a.hint}` })),
       el('small', { textContent: `🪙 ${G.AWARD_COINS}` }))));
+  }
+
+  function renderSettings() {
+    const row = (label, key, on) => {
+      const sw = el('button', { type: 'button', className: 'switch' });   // ползунок рисует CSS
+      sw.setAttribute('aria-label', label);
+      sw.setAttribute('role', 'switch');
+      sw.setAttribute('aria-checked', on);
+      sw.onclick = () => {
+        state.settings[key] = key === 'theme' ? (on ? 'dark' : 'light') : !on;
+        applySettings(); save(); render();
+        sfx('click', 10);
+      };
+      return el('div', { className: 'settings-row' }, el('span', { textContent: label }), sw);
+    };
+    $('settings').replaceChildren(
+      row('🔊 Звуки', 'sound', state.settings.sound),
+      row('📳 Вибрация на телефоне', 'vibrate', state.settings.vibrate),
+      row('☀️ Светлая тема', 'theme', state.settings.theme === 'light'));
   }
 
   function renderTimer() {
@@ -230,7 +394,8 @@
   function render() {
     const s = summary();
     shownDay = today();
-    renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderLook(); renderAwards(s); renderTimer();
+    renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
+    renderPets(s); renderAwards(s); renderSettings(); renderTimer();
   }
 
   function selectCat(id) {
@@ -239,8 +404,14 @@
     renderTimer();
   }
 
+  const TABS = [...document.querySelectorAll('nav button')].map((b) => b.dataset.tab);
+  let currentTab = 'today';
   function show(tab) {
-    for (const page of document.querySelectorAll('[data-page]')) page.hidden = page.dataset.page !== tab;
+    currentTab = tab;
+    for (const page of document.querySelectorAll('[data-page]')) {
+      page.hidden = page.dataset.page !== tab;
+      if (!page.hidden) { page.classList.remove('page-in'); void page.offsetWidth; page.classList.add('page-in'); }
+    }
     for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
     window.scrollTo(0, 0);
   }
@@ -253,13 +424,17 @@
   $('rules').replaceChildren(...[
     ...Object.values(G.CATS).map((c) => `${c.icon} ${c.label}: ${c.rate} XP за минуту, до ${c.limit} мин в день → ${c.stat}`),
     `✅ Законченная задача: +${G.DONE_XP} XP, до ${G.DONE_LIMIT} в день на категорию`,
+    '🐾 Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.',
+    `⚡ Комбо: каждое следующее дело от 15 минут за день даёт 2, 4, 6, 8 монет, не больше ${G.COMBO_DAY_MAX} в день.`,
+    `💥 Крит: у дела от 15 минут шанс ${Math.round(G.CRIT_BASE * 100)}% на +${G.CRIT_COINS} монет, не больше ${G.CRIT_DAY_MAX} в день. Шанс считается от данных записи, поэтому честный.`,
+    `👾 Босс дня: ${G.DAILY_BOSS_HP} XP за день, награда ${G.DAILY_BOSS_COINS} монет. 👹 Босс недели: награда ${G.BOSS_COINS} монет.`,
     '🛡️ Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
-    '🔥 Серия считает активные дни. Один день отдыха её не обрывает, два подряд обрывают.',
+    '🔥 Серия считает активные дни. Один день отдыха её не обрывает, а заморозка спасает от двух пропусков подряд.',
     '🤝 Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
     '🎨 Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT); 3D-герои — KayKit Adventurers, Kay Lousberg (CC0).',
   ].map((text) => el('li', { textContent: text })));
 
-  for (const b of document.querySelectorAll('nav button')) b.onclick = () => show(b.dataset.tab);
+  for (const b of document.querySelectorAll('nav button')) b.onclick = () => { show(b.dataset.tab); sfx('click', 8); };
   for (const b of document.querySelectorAll('[data-min]')) b.onclick = () => { $('minutes').value = b.dataset.min; };
 
   $('add-form').onsubmit = (event) => {
@@ -294,7 +469,7 @@
     save(); render();
   };
 
-  $('timer-btn').onclick = () => {
+  function toggleTimer() {
     if (!state.timer) {
       state.timer = { category, start: Date.now() };
     } else {
@@ -305,28 +480,47 @@
       state.timer = null;
       toast('Минуты подставлены в форму. Нажми «Получить опыт».');
     }
+    sfx('click', 10);
     save(); renderTimer();
-  };
+  }
+  $('timer-btn').onclick = toggleTimer;
   $('timer-cancel').onclick = () => { state.timer = null; save(); renderTimer(); };
 
-  function petKitten(target) {
-    const cat = target.closest('.kitten');
-    if (!cat) return;
-    cat.classList.remove('petted');
-    void cat.getBoundingClientRect();
-    cat.classList.add('petted');
-    toast(Object.keys(summary().today).length ? 'Мур-мур! 🐾' : 'Мрр… котёнок спит. Сделай первое дело, и он проснётся 😴');
-  }
-  $('avatar').onclick = (e) => petKitten(e.target);
-  $('avatar').onkeydown = (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    e.preventDefault();
-    petKitten(e.target);
+  // Питомец реагирует на нажатие: анимация, голос и короткий отклик.
+  const PET_SAYS = {
+    kitten: 'Мур-мур! Монитор подмигнул 😉', cyberowl: 'Уху! Сканирую твою продуктивность…', firefox: 'Сальто с искрами! 🔥',
+    robodog: 'Гав-бип! Принёс монетку 🪙', focusdragon: 'Фух! Мини-пламя для фокуса 🔥', axolotl: 'Волна звёзд! ✨',
   };
+  function petTap(target) {
+    const slot = target.closest('.pet-slot');
+    if (!slot) return;
+    const g = slot.querySelector('.pet');
+    if (g) {
+      g.classList.remove('pet-tap'); void g.getBoundingClientRect(); g.classList.add('pet-tap');
+      setTimeout(() => g.classList.remove('pet-tap'), 1100);   // реакция один раз, потом снова анимация состояния
+    }
+    sfx(`pet:${state.pet}`, 15);
+    toast(Object.keys(summary().today).length ? PET_SAYS[state.pet] : 'Спит… Сделай первое дело, и питомец проснётся 😴');
+  }
+  for (const id of ['avatar', 'studio-avatar']) {
+    $(id).onclick = (e) => petTap(e.target);
+    $(id).onkeydown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (!e.target.closest('.pet-slot')) return;
+      e.preventDefault();
+      petTap(e.target);
+    };
+  }
 
-  $('new-face').onclick = () => {
-    state.look.seed = Math.floor(Math.random() * (G.MAX_SEED + 1));
-    save(); render();
+  $('new-face').onclick = () => setLook({ seed: Math.floor(Math.random() * (G.MAX_SEED + 1)) });
+  $('random-hero').onclick = () => {
+    const style = pick(G.LOOK.style).id;
+    setLook({
+      style, cls: pick(G.LOOK.cls).id, figure: pick(G.LOOK.figure)[0], hairStyle: pick(G.LOOK.hairStyle)[0],
+      outfit: pick(G.LOOK.outfit)[0], hair: pick(G.LOOK.hair)[0], skin: pick(G.LOOK.skin)[0],
+      seed: Math.floor(Math.random() * (G.MAX_SEED + 1)),
+    });
+    celebrate(16, '#a78bfa');
   };
   // Модуль со стилями DiceBear загрузился: перерисовываем героя.
   window.addEventListener('heads-ready', () => render());
@@ -349,18 +543,42 @@
       const next = G.parseState(await file.text());
       if (!confirm(`Заменить текущий прогресс (${state.log.length} записей) данными из файла (${next.log.length} записей)?`)) return;
       state = next;
-      save(); render();
+      applySettings(); save(); render();
       toast('Прогресс загружен');
     } catch (err) {
       toast(`Файл не загружен: ${err.message}`);
     }
   };
 
+  // Горячие клавиши на ПК: не мешают вводу текста и сочетаниям браузера.
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'n' || k === 'т') { e.preventDefault(); show('today'); $('minutes').focus(); }
+    else if (k === 't' || k === 'е') { e.preventDefault(); toggleTimer(); }
+    else if (/^[1-5]$/.test(k)) { show(TABS[Number(k) - 1]); }
+  });
+
+  // Свайп влево и вправо по содержимому переключает вкладки на телефоне.
+  let touch = null;
+  $('content').addEventListener('touchstart', (e) => {
+    touch = e.touches.length === 1 && !e.target.closest('input, textarea, select, #chart') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  $('content').addEventListener('touchend', (e) => {
+    if (!touch) return;
+    const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > 45) return;
+    const i = TABS.indexOf(currentTab) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < TABS.length) show(TABS[i]);
+  }, { passive: true });
+
   // Другая вкладка изменила прогресс: берём свежий, чтобы не затереть его старым.
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); render(); } });
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); applySettings(); render(); } });
   setInterval(() => { if (today() !== shownDay) render(); else renderTimer(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
+  applySettings();
   show('today');
   render();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
