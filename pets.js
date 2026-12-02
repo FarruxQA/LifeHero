@@ -160,13 +160,23 @@
     tap: `<g class="heart">${r(50, 2, 4, 2, '#ff5c8a')}${r(58, 2, 4, 2, '#ff5c8a')}${r(50, 4, 12, 2, '#ff5c8a')}${r(52, 6, 8, 2, '#ff5c8a')}${r(54, 8, 4, 2, '#ff5c8a')}</g>`,
   };
 
-  function render(id, state) {
+  // Стадии: 0 Малыш (уменьшен к низу по центру), 1 Адепт (шарф цвета питомца + медальон), 2 Легенда (Адепт + корона + аура).
+  const GOLD = '#ffd34d';
+  const gear = (p) => `<g shape-rendering="crispEdges">${r(12, 38, 40, 4, p.a)}${r(12, 42, 8, 6, p.a)}${r(14, 38, 36, 1, '#ffffff55')}`
+    + `${r(30, 46, 4, 4, GOLD)}${r(31, 47, 2, 2, '#fff3b0')}</g>`;
+  const crown = `<g class="pet-crown" shape-rendering="crispEdges">${r(24, 0, 16, 2, GOLD)}${r(24, -4, 2, 4, GOLD)}${r(31, -6, 2, 6, GOLD)}${r(38, -4, 2, 4, GOLD)}</g>`;
+  const aura = `<g class="pet-aura"><ellipse cx="32" cy="34" rx="30" ry="30" fill="${GOLD}" opacity="0.22"/></g>`;
+
+  function render(id, state, stage = 0) {
     const k = ALIAS[id] || id;
     const pid = Object.prototype.hasOwnProperty.call(PET, k) ? k : 'kitten';
     const s = ALIAS[state] || state;
     const st = STATES.includes(s) ? s : 'idle';
-    return `<g class="pet pet-${pid} pet-${st}"><rect x="12" y="61" width="40" height="2" fill="#00000026"/>`
-      + `<g class="pet-body"><g transform="scale(4)" shape-rendering="crispEdges">${sprite(PET[pid], st)}</g></g>${EFFECT[st] || ''}</g>`;
+    const sg = stage === 1 || stage === 2 ? stage : 0;
+    const body = `<g class="pet-body"><g transform="scale(4)" shape-rendering="crispEdges">${sprite(PET[pid], st)}</g></g>`
+      + (sg ? gear(PET[pid]) : '') + (sg === 2 ? crown : '') + (EFFECT[st] || '');
+    return `<g class="pet pet-${pid} pet-${st} pet-stage-${sg}">${sg === 2 ? aura : ''}<rect x="12" y="61" width="40" height="2" fill="#00000026"/>`
+      + (sg ? body : `<g transform="translate(6.4 12.8) scale(0.8)">${body}</g>`) + '</g>';
   }
 
   window.Pets = { render };

@@ -13,6 +13,7 @@
     levelup: [N(523, 0, 0.1, 'triangle'), N(659, 0.1, 0.1, 'triangle'), N(784, 0.2, 0.1, 'triangle'), N(1047, 0.3, 0.28, 'triangle')],
     crit: [N(1319, 0, 0.07, 'square'), N(1760, 0.07, 0.07, 'square'), N(2093, 0.14, 0.2, 'square')],
     boss: [N(196, 0, 0.15, 'sawtooth'), N(262, 0.15, 0.15, 'sawtooth'), N(392, 0.3, 0.15, 'sawtooth'), N(523, 0.45, 0.35, 'sawtooth')],
+    wake: [N(440, 0, 0.08, 'triangle'), N(660, 0.08, 0.08, 'triangle'), N(880, 0.16, 0.16, 'triangle')],
     pet: [N(700, 0, 0.09, 'triangle'), N(950, 0.09, 0.14, 'triangle')],
   };
 

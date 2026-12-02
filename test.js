@@ -264,7 +264,7 @@ const ex = G.parseState(JSON.stringify({ log: [], expeditions: [
   { date: N, pet: 'kitten' }, { date: N, pet: 'firefox' }, { date: '2026-12-09', pet: 'dog' },
   { date: '2026-02-30', pet: 'kitten' }, null, 'x', { date: '2026-12-10', pet: 'firefox' }] }));
 assert.deepStrictEqual(ex.expeditions, [
-  { id: `x-${N}`, date: N, petId: 'kitten', cost: 60, note: '' }, { id: 'x-2026-12-10', date: '2026-12-10', petId: 'firefox', cost: 60, note: '' }]);
+  { id: `x-${N}`, date: N, petId: 'kitten', cost: 60, location: 'forest', note: '' }, { id: 'x-2026-12-10', date: '2026-12-10', petId: 'firefox', cost: 60, location: 'forest', note: '' }]);
 assert.deepStrictEqual(G.parseState(JSON.stringify({ log: [] })).expeditions, []);
 assert.deepStrictEqual(G.emptyState().expeditions, []);
 // coach: тёплая встреча
@@ -399,5 +399,83 @@ assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спо�
   near(sm(dup, cm(1), old).totalXp - sm(dup.map((e) => ({ ...e, done: false })), cm(1), old).totalXp, G.DONE_XP, 'дедуп до V3');
   // (8) ритм: вчера меньше DONE_MIN минут не считается активным днём
   near(G.summary([rec('2026-12-24', 'код', 10), rec('2026-12-25', 'код', 60)], '2026-12-25').boss.damage, 90 + 15, 'ритм: вчера 10 минут (без бонуса)');
+}
+// ===== 3.1 часть 1: стадии питомцев, пробуждение, вылазки по локациям =====
+{
+  const d = '2026-12-10', pxp = (log, id, ex) => G.summary(log, d, ex).petXp[id];
+  const ps = (o) => G.parseState(JSON.stringify({ log: [], ...o }));
+  // 1
+  assert.deepStrictEqual([0, 499, 500, 1999, 2000, 99999].map((v) => G.petStage(v).stage), [0, 0, 1, 1, 2, 2]);
+  assert.strictEqual(G.petStage(2000).next, null);
+  assert.strictEqual(G.petStage(120).need, 500);
+  // 2-3
+  assert.ok(Math.abs(pxp([rec(d, 'код', 100, { pet: 'kitten' })], 'kitten') - 165) < 1e-9);
+  const nopet = G.summary([rec(d, 'код', 100)], d);
+  assert.strictEqual(nopet.petXp.kitten, 0);
+  assert.ok(Math.abs(nopet.stats['код'].xp - 150) < 1e-9);
+  // 4
+  assert.strictEqual(pxp([rec(d, 'код', 60, { pet: 'cyberowl' })], 'cyberowl'), 0);
+  // 5: дробление не помогает
+  const split = pxp(Array.from({ length: 30 }, (_, i) => rec(d, 'код', 10, { pet: 'kitten', note: `n${i}` })), 'kitten');
+  assert.ok(Math.abs(split - pxp([rec(d, 'код', 300, { pet: 'kitten' })], 'kitten')) < 1e-9);
+  assert.ok(Math.abs(split - 396) < 1e-9);
+  // 6: petXp по entry.pet; смена extra.pet не влияет
+  const two = G.summary([rec(d, 'код', 30, { pet: 'kitten' }), rec(d, 'учеба', 30, { pet: 'cyberowl' })], d, { pet: 'firefox' });
+  assert.ok(two.petXp.kitten > 0 && two.petXp.cyberowl > 0 && two.petXp.firefox === 0);
+  assert.deepStrictEqual(G.summary([rec(d, 'код', 30, { pet: 'kitten' })], d, { pet: 'robot' }).petXp, G.summary([rec(d, 'код', 30, { pet: 'kitten' })], d).petXp);
+  // 7: robot только свои категории
+  const cats = G.catalog([{ id: 'c1', name: 'Своя', weight: 1, dailyLimit: 60, questMinutes: 30, colorKey: 'ruby', icon: 'star' }]);
+  const rb = G.summary([rec(d, 'c1', 30, { pet: 'robot' }), rec(d, 'код', 30, { pet: 'robot' })], d, { cats });
+  assert.ok(rb.petXp.robot > 0);
+  assert.strictEqual(G.summary([rec(d, 'код', 30, { pet: 'robot' })], d, { cats }).petXp.robot, 0);
+  // 8: axolotl во всех
+  const ax = G.summary([rec(d, 'код', 30, { pet: 'axolotl' }), rec(d, 'спорт', 30, { pet: 'axolotl' })], d);
+  assert.ok(Math.abs(ax.petXp.axolotl - ax.totalXp) < 1e-9 && ax.petXp.axolotl > 0);
+  // 9
+  const y = '2026-12-09';
+  assert.strictEqual(G.petAwake([], d, null), false);
+  assert.strictEqual(G.petAwake([rec(d, 'код', 1)], d, null), false);
+  assert.strictEqual(G.petAwake([rec(d, 'спорт', 2)], d, null), true);
+  assert.strictEqual(G.petAwake([rec(y, 'код', 60)], d, null), false);
+  assert.strictEqual(G.petAwake([], d, d), true);
+  assert.strictEqual(G.petAwake([], d, y), false);
+  // 10-11
+  const x = { id: 'x-1', date: '2026-12-05', petId: 'kitten', cost: 60, note: '' };
+  const t1 = G.expeditionTale(x);
+  assert.deepStrictEqual(t1, G.expeditionTale(x));
+  assert.ok(t1.lines.length >= 2 && t1.lines.length <= 3 && t1.lines.every((l) => l && l.length <= 80));
+  assert.ok(G.EXPEDITION_LOCATIONS.find((l) => l.id === t1.location.id).souvenirs.includes(t1.souvenir));
+  assert.strictEqual(G.expeditionTale({ ...x, location: 'peak' }).location.name, 'Пик Выносливости');
+  assert.strictEqual(t1.location.id, 'forest');
+  assert.deepStrictEqual(G.EXPEDITION_LOCATIONS.map((l) => l.id), ['forest', 'archive', 'peak']);
+  for (const l of G.EXPEDITION_LOCATIONS) assert.ok(l.opens.length >= 4 && l.events.length >= 4 && l.endings.length >= 3 && l.souvenirs.length >= 6);
+  // 12
+  const ex = (...a) => ps({ expeditions: a }).expeditions;
+  const o = ex({ id: 'q', date: '2026-12-01', petId: 'kitten', cost: 5, note: 'a' })[0];
+  assert.deepStrictEqual([o.location, o.cost], ['forest', 60]);
+  assert.strictEqual(ex({ date: '2026-12-01', petId: 'kitten', location: 'mars' })[0].location, 'forest');
+  assert.strictEqual(ex({ date: '2026-12-01', petId: 'kitten', location: 'archive' })[0].location, 'archive');
+  assert.strictEqual(ex({ date: '2026-12-01', petId: 'kitten', location: 'peak' }, { date: '2026-12-01', petId: 'kitten' }).length, 1);
+  // 13: экономика не зависит от локации; цифры зафиксированы
+  const fx = G.summary([rec(d, 'код', 100, { pet: 'kitten' }), rec(d, 'спорт', 30)], d);
+  near(fx.stats['код'].xp, 165, 'xp код'); near(fx.stats['спорт'].xp, 30, 'xp спорт');
+  assert.strictEqual(fx.coinsEarned, 92); assert.strictEqual(fx.crits.total, 0); near(fx.boss.damage, 211.5, 'урон');
+  const mk = (location) => [{ id: 'x-1', date: y, petId: 'kitten', cost: 60, location }];
+  assert.strictEqual(G.coins(fx, [], mk('forest')), G.coins(fx, [], mk('peak')));
+  // 14
+  for (const v of ['2026-13-40', 123, undefined]) assert.strictEqual(ps(v === undefined ? {} : { petWokeOn: v }).petWokeOn, null);
+  assert.strictEqual(ps({ petWokeOn: '2026-12-05' }).petWokeOn, '2026-12-05');
+  assert.strictEqual(G.emptyState().petWokeOn, null);
+  // 15: Python character.json
+  const py = G.parseState(JSON.stringify({ log: [{ date: '2026-03-01', category: 'Код', minutes: 30, note: 'x', done: true }] }));
+  assert.strictEqual(py.log.length, 1);
+  assert.ok(Object.values(G.summary(py.log, '2026-03-02').petXp).every((v) => v === 0));
+  assert.deepStrictEqual(py.expeditions, []);
+  // 16
+  assert.ok(G.expeditionFind({ date: '2026-03-01', petId: 'kitten' }).length > 0);
+  assert.strictEqual(typeof G.expeditionFind({ date: '2026-03-01', pet: 'kitten' }), 'string');
+  // 17
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'logic.js'), 'utf8');
+  assert.ok(!src.includes('Math.random') && !src.includes('document'));
 }
 console.log('все тесты пройдены');

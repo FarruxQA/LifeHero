@@ -241,11 +241,12 @@ nav button { min-height: 48px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .pet-idle, .pet-happy, .pet-sleep, .pet-cheer, .pet-tap, .spark, .heart, .zzz { animation: none !important; }
+  .pet-idle, .pet-happy, .pet-sleep, .pet-cheer, .pet-tap, .spark, .heart, .zzz, .pet-aura { animation: none !important; }
   .float-num, #sparks { display: none; }
   g.pet .heart, g.pet .zzz { opacity: 1; }
 }
 body.calm *, body.calm *::before, body.calm *::after { animation: none !important; transition: none !important; }
+body.calm .pet-aura { animation: none !important; }
 body.calm .float-num, body.calm #sparks { display: none; }
 body.calm g.pet .heart, body.calm g.pet .zzz { opacity: 1; }
 
@@ -266,6 +267,16 @@ body.calm g.pet .heart, body.calm g.pet .zzz { opacity: 1; }
 #expeditions button { min-height: 44px; }
 .exp-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .exp-list li { min-height: 44px; display: flex; align-items: center; border-top: 1px solid var(--line); color: var(--text); }
+
+/* Стадии питомца и локации вылазок */
+.pet-aura { animation: pet-aura 2.4s ease-in-out infinite; }
+@keyframes pet-aura { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+.pet-slot { overflow: visible; }
+.pet-card progress { height: 6px; }
+.loc-group { display: flex; flex-wrap: wrap; gap: var(--gap-in); margin: 10px 0; }
+.loc-group button { min-height: 44px; }
+.loc-group button[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.tale p { margin: 4px 0; }
 
 /* Пиксельные иконки (icons.js) */
 .px { width: 1em; height: 1em; vertical-align: -.125em; flex: none; }

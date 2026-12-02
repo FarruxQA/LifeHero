@@ -44,6 +44,28 @@
     'забытая записка с рисунком', 'ароматная веточка мяты', 'гладкая ракушка из ручья', 'потерянная варежка',
   ];
 
+  // 3.1: стадии питомца (только визуал), пробуждение и локации вылазок. XP, монеты и урон не затрагивают.
+  const PET_STAGES = [{ id: 'baby', name: 'Малыш', from: 0 }, { id: 'adept', name: 'Адепт', from: 500 }, { id: 'legend', name: 'Легенда', from: 2000 }];
+  const WAKE_MIN = 2;
+  const EXPEDITION_LOCATIONS = [
+    { id: 'forest', name: 'Кибер-лес',
+      opens: ['Питомец свернул на тропу из светящихся пикселей.', 'Лес встретил его тихим гудением серверов.', 'Между деревьями мигнул зелёный огонёк.', 'Питомец пошёл по мху из тёплых проводов.'],
+      events: ['Пиксельные жуки водили хоровод у ручья.', 'Ветер шуршал листвой из нулей и единиц.', 'Старый дуб подмигнул ему лампочкой.', 'Питомец нашёл поляну, где растёт тишина.'],
+      endings: ['Домой он вернулся с листиком в усах.', 'Лес проводил его мягким светом.', 'Уснул по дороге, довольный прогулкой.'],
+      souvenirs: ['Светлячок-байт', 'Лист из нулей', 'Мшистый чип', 'Шишка-кэш', 'Росинка пикселя', 'Зелёный огонёк'] },
+    { id: 'archive', name: 'Архив Древнего Кода',
+      opens: ['Питомец нашёл пыльную дверь с надписью README.', 'В архиве пахло старой бумагой и чернилами.', 'Лестница вниз вела к полкам с рукописями.', 'Питомец тихо вошёл в зал каталогов.'],
+      events: ['Внутри шептали старые перфокарты.', 'Свиток с рекурсией никак не кончался.', 'Пыльный сервер что-то сонно бормотал.', 'Питомец прочёл заметку на полях мануала.'],
+      endings: ['Обратно шёл, мурлыча забытый алгоритм.', 'Он вышел, чихнув от древней пыли.', 'На выходе дверь тихо сказала «до связи».'],
+      souvenirs: ['Бит чётности', 'Перфокарта №42', 'Закладка из лога', 'Свиток рекурсии', 'Чернильный байт', 'Ключ от шкафа'] },
+    { id: 'peak', name: 'Пик Выносливости',
+      opens: ['Питомец начал подъём по ступеням из камня.', 'Утренний холод бодрил и подгонял вперёд.', 'Тропа вилась вверх между облаками.', 'Питомец завязал шнурки и пошёл на пик.'],
+      events: ['На привале он делил воду с горным ветром.', 'Эхо повторило его шаги трижды.', 'Над тропой пролетел орёл-дрон.', 'Каждый шаг отзывался ровным дыханием.'],
+      endings: ['Вершина встретила рассветом.', 'Спустился лёгкой рысью и с улыбкой.', 'Внизу его ждал тёплый чай и отдых.'],
+      souvenirs: ['Камешек с вершины', 'Ледяной кристалл', 'Флажок пика', 'Орлиное перо', 'Значок восхождения', 'Снежинка-медаль'] },
+  ];
+  const LOC_BY = Object.fromEntries(EXPEDITION_LOCATIONS.map((l) => [l.id, l]));
+
   // Одежда теперь бесплатная (см. LOOK). Монеты за снятые с продажи футболки возвращаются сами:
   // баланс считается из списка покупок, а неизвестные предметы при загрузке отбрасываются.
   const SHOP = [
@@ -185,6 +207,31 @@
   }
   const expeditionFind = (x) => EXPEDITION_FINDS[fnv1a32(`${x.date}|${x.petId ?? x.pet}`) % EXPEDITION_FINDS.length];
 
+  const expeditionTale = (x) => {
+    const loc = LOC_BY[x.location] ?? EXPEDITION_LOCATIONS[0];
+    const h = fnv1a32(`${x.date}|${x.petId ?? x.pet}|${loc.id}`);
+    const lines = [loc.opens[h % loc.opens.length], loc.events[(h >>> 8) % loc.events.length]];
+    if (((h >>> 24) & 1) === 1) lines.push(loc.endings[(h >>> 16) % loc.endings.length]);
+    return { location: { id: loc.id, name: loc.name }, lines, souvenir: loc.souvenirs[(h >>> 4) % loc.souvenirs.length] };
+  };
+
+  // Какие категории растят питомца (только визуал стадии).
+  const petProfile = (petId, catId, map = CATS) => {
+    if (petId === 'kitten') return catId === 'код';
+    if (petId === 'cyberowl') return catId === 'учеба';
+    if (petId === 'firefox') return catId === 'спорт';
+    if (petId === 'robot') return !!map[catId]?.custom;
+    return !!PET_BY[petId] && !!map[catId];
+  };
+  const petStage = (xp) => {
+    const v = Math.max(0, Number(xp) || 0);
+    let i = PET_STAGES.length - 1;
+    while (PET_STAGES[i].from > v) i--;
+    const next = PET_STAGES[i + 1]?.from ?? null;
+    return { stage: i, id: PET_STAGES[i].id, name: PET_STAGES[i].name, into: v, need: next, next };
+  };
+  const petAwake = (log, today, wokeOn) => wokeOn === today || log.some((e) => e.date === today && e.minutes >= WAKE_MIN);
+
   function dayXp(cats, date = V3_FROM, map = CATS) {
     const xp = {};
     for (const [id, c] of Object.entries(cats)) {
@@ -194,7 +241,7 @@
     return xp;
   }
 
-  // FNV-1a 32 бит по UTF-8: детерминированный «кубик» для критов вместо Math.random.
+  // FNV-1a 32 бит по UTF-8: детерминированный «кубик» для критов вместо генератора случайных чисел.
   function fnv1a32(str) {
     let h = 0x811c9dc5;
     for (const b of new TextEncoder().encode(str)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
@@ -264,6 +311,7 @@
     const days = byDay(log, map);
     const xp = Object.fromEntries(Object.keys(map).map((id) => [id, 0]));
     const dayTotals = {}, weekDmg = {};
+    const petXp = Object.fromEntries(PETS.map((p) => [p.id, 0]));
     let doneCount = 0, fullDays = 0, questCoins = 0, comboCoins = 0, bossDayCoins = 0;
     let critTotal = 0, critCoins = 0, critToday = 0, comboToday = 0, comboCoinsToday = 0, dailyDmg = 0;
 
@@ -301,6 +349,7 @@
         }
         const x = base * (1 + (pet.xp?.[e.category] || 0) + (custom ? pet.xpCustom || 0 : 0) + sumB('xpAll'));
         xp[e.category] += x; total += x;
+        if (PET_BY[e.pet] && petProfile(e.pet, e.category, map)) petXp[e.pet] += x;
         dmg += x * (1 + sumB('bossDamage') + (theme && (theme.cat === e.category || rhythm) ? THEME_BONUS : 0));
         c.minutes += e.minutes;
         if (!c.quest && c.minutes >= questFor(e.category, date, map)) { // монеты берутся по записи, закрывшей квест
@@ -370,7 +419,7 @@
       boss: { hp: BOSS_HP, damage: Math.min(weekToday, BOSS_HP), defeated: weekToday >= BOSS_HP, phase: bossPhase(weekToday, BOSS_HP) },
       perkPoints: { total, used: perks.length, free: Math.max(0, total - perks.length) },
       freezesUsed: sc.used,
-      petsUnlocked,
+      petsUnlocked, petXp,
     };
   }
 
@@ -402,7 +451,7 @@
     log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook(),
     pet: 'kitten', ownedAt: {}, perks: [], settings: { sound: true, vibrate: true, theme: 'dark' },
     lastBackup: null, onboarded: false, expeditions: [], customCategories: [], customSeq: 0,
-    uiPrefs: { highContrast: false, calmMotion: false },
+    petWokeOn: null, uiPrefs: { highContrast: false, calmMotion: false },
   });
   const BACKUP_EVERY = 14;   // дней между напоминаниями о резервной копии
 
@@ -509,10 +558,11 @@
         const petId = x && (x.petId ?? x.pet);
         if (x && validDate(x.date) && PET_BY[petId] && !dates.has(x.date)) {
           dates.add(x.date);
-          state.expeditions.push({ id: `x-${x.date}`, date: x.date, petId, cost: EXPEDITION_COST, note: typeof x.note === 'string' ? x.note.slice(0, 120) : '' });
+          state.expeditions.push({ id: `x-${x.date}`, date: x.date, petId, cost: EXPEDITION_COST, location: LOC_BY[x.location] ? x.location : 'forest', note: typeof x.note === 'string' ? x.note.slice(0, 120) : '' });
         }
       }
     }
+    if (validDate(data.petWokeOn)) state.petWokeOn = data.petWokeOn;
     const set = data.settings || {};
     for (const key of ['sound', 'vibrate']) if (typeof set[key] === 'boolean') state.settings[key] = set[key];
     if (set.theme === 'dark' || set.theme === 'light') state.settings.theme = set.theme;
@@ -531,6 +581,7 @@
     CRIT_BASE, CRIT_COINS, CRIT_DAY_MAX, COMBO_STEP, COMBO_MAX_STEP, COMBO_DAY_MAX, DAILY_BOSS_HP, DAILY_BOSS_COINS, PERK_EVERY,
     fnv1a32, catalog, questFor, bossPhase, bossCaption, nextCustomId, TEXTS, CUSTOM_COLORS, CUSTOM_ICONS,
     CUSTOM_MAX, CUSTOM_DAY_LIMIT, CUSTOM_DONE_LIMIT, CUSTOM_QUEST_MAX, LATE_MAX, V3_FROM, THEME_EPOCH, EXPEDITION_COST, limitFor, noteKey, bossTheme, chapter, expeditionFind,
+    PET_STAGES, WAKE_MIN, EXPEDITION_LOCATIONS, petStage, petAwake, expeditionTale, petProfile,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     makeEntry, emptyState, parseState, backupDue, dayStatus, BACKUP_EVERY,
   };

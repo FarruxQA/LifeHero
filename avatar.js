@@ -9,9 +9,9 @@
     space: ['#03040c', '#1c1147', '#3a3f55'],
   };
 
-  function pet(id, state) {
+  function pet(id, state, stage) {
     if (!window.Pets) return '';
-    return `<g class="pet-slot" transform="translate(6 204)" role="button" tabindex="0" aria-label="Питомец. Погладить">${window.Pets.render(id, state)}</g>`;
+    return `<g class="pet-slot" transform="translate(6 204)" role="button" tabindex="0" aria-label="Питомец. Погладить">${window.Pets.render(id, state, stage)}</g>`;
   }
 
   // opts: { equipped, shop, look, classes, pet, petState }
@@ -27,7 +27,7 @@
       ? [[30, 30], [70, 62], [190, 26], [212, 80], [150, 48], [44, 108], [105, 20]]
         .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#fff"/>`).join('') : '';
     const end = () => {
-      parts.push('</g></g>', pet(opts.pet, opts.petState));
+      parts.push('</g></g>', pet(opts.pet, opts.petState, opts.petStage));
       return `<svg viewBox="0 0 240 270" role="group" aria-label="Твой персонаж и питомец">${parts.join('')}</svg>`;
     };
 

@@ -146,10 +146,11 @@
 
   function petState(s) {
     if (petMood && Date.now() < petMoodUntil) return petMood;
-    if (!Object.keys(s.today).length) return 'sleep';
+    if (!G.petAwake(state.log, today(), state.petWokeOn)) return 'sleep';
     return s.streak.current >= 3 ? 'cheer' : 'idle';
   }
-  const sceneOpts = (s) => ({ equipped: state.equipped, shop: G.SHOP, look: state.look, classes: G.LOOK.cls, pet: state.pet, petState: petState(s) });
+  const stageOf = (s, id) => G.petStage((s.petXp && s.petXp[id]) || 0);
+  const sceneOpts = (s) => ({ equipped: state.equipped, shop: G.SHOP, look: state.look, classes: G.LOOK.cls, pet: state.pet, petState: petState(s), petStage: stageOf(s, state.pet).stage });
 
   function renderHero(s) {
     $('avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // только константы, числа и проверенные значения
@@ -330,27 +331,44 @@
     }
   }
 
-  function petSvg(id, mood) {
-    return `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">${window.Pets ? window.Pets.render(id, mood) : ''}</svg>`;
+  function petSvg(id, mood, stage = 0) {
+    return `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">${window.Pets ? window.Pets.render(id, mood, stage) : ''}</svg>`;
   }
 
+  let expLoc = 'forest';   // выбранная локация вылазки (только интерфейс, не хранится)
   function renderExpeditions(balance) {
     const list = state.expeditions;
     const cost = G.EXPEDITION_COST || 60;
     const sent = list.some((x) => x.date === today());
+    const locs = G.EXPEDITION_LOCATIONS;
     const b = button(`Отправить на вылазку (${cost} монет)`, () => {
       if (sent || summary() && G.coins(summary(), state.owned, list) < cost) return;
-      const x = { id: `x-${today()}`, date: today(), petId: state.pet, cost, note: '' };
+      const x = { id: `x-${today()}`, date: today(), petId: state.pet, cost, note: '', location: expLoc };
       state.expeditions = [...list, x];
       save(); render();
-      toast(`Питомец вернулся с вылазки: ${G.expeditionFind ? G.expeditionFind(x) : 'ничего не нашёл'}`);
+      toast(`Питомец вернулся с вылазки: ${G.expeditionTale(x).souvenir}`);
     }, 'primary');
     b.disabled = sent || balance < cost;
+    const group = el('div', { className: 'loc-group', role: 'radiogroup' }, ...locs.map((l) => {
+      const r = button(l.name, () => { expLoc = l.id; renderExpeditions(balance); r2focus(l.id); });
+      r.setAttribute('role', 'radio');
+      r.setAttribute('aria-checked', expLoc === l.id);
+      r.dataset.loc = l.id;
+      return r;
+    }));
+    group.setAttribute('aria-label', 'Локация вылазки');
+    const last = list[list.length - 1];
+    const tale = last && G.expeditionTale(last);
     $('expeditions').replaceChildren(el('h3', { textContent: 'Вылазки' }),
-      el('p', { className: 'muted', textContent: 'Одна в день. Монеты тратятся, опыт не растёт: вылазка — только забава.' }), b,
-      el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => el('li', {},
-        ico(petInfo(x.petId).icon), ` ${x.date} · ${G.expeditionFind ? G.expeditionFind(x) : ''}`))));
+      el('p', { className: 'muted', textContent: 'Одна в день. Монеты тратятся, опыт не растёт: вылазка — только забава.' }), group, b,
+      tale && el('div', { className: 'tale' }, el('h4', { textContent: `Последняя вылазка · ${tale.location.name}` }),
+        ...tale.lines.map((t) => el('p', { textContent: t })), el('p', { textContent: `Сувенир: ${tale.souvenir}` })),
+      el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => {
+        const t = G.expeditionTale(x);
+        return el('li', {}, ico(petInfo(x.petId).icon), ` ${x.date} · ${t.location.name} · ${t.souvenir}`);
+      })));
   }
+  const r2focus = (id) => $('expeditions').querySelector(`[data-loc="${id}"]`)?.focus();
 
   function renderPets(s) {
     const balance = G.coins(s, state.owned, state.expeditions);
@@ -358,7 +376,13 @@
       const has = p.price === 0 || state.owned.includes(p.id) || s.petsUnlocked.includes(p.id);
       const active = state.pet === p.id;
       const art = el('div', {});
-      art.innerHTML = petSvg(p.id, active ? petState(s) : 'idle'); // только константы
+      const st = stageOf(s, p.id);
+      art.innerHTML = petSvg(p.id, active ? petState(s) : 'idle', st.stage); // только константы
+      const stageText = st.next === null ? `Стадия: ${st.name} · максимум`
+        : `Стадия: ${st.name} · ${st.into} / ${st.need} XP`;
+      const prog = bar(st.next === null ? 1 : st.into, st.next === null ? 1 : st.need, `${p.name}: прогресс стадии`);
+      prog.setAttribute('aria-valuenow', st.next === null ? 1 : st.into);
+      const ownHint = p.id === 'robot' && !Object.values(cats()).some((c) => c.custom);
       const how = p.unlockStreak ? ` ${p.price} или серия ${p.unlockStreak} дней` : ` ${p.price}`;
       const action = has
         ? button(active ? 'Активен' : 'Выбрать', () => {
@@ -379,7 +403,8 @@
       if (!has) action.append(ico('coin'), how);
       if (!has && balance < p.price) action.disabled = true;
       const card = el('div', { className: `pet-card${has ? '' : ' locked'}` }, art,
-        el('b', {}, ico(p.icon), ' ' + p.name), el('small', { textContent: p.text }), action);
+        el('b', {}, ico(p.icon), ' ' + p.name), el('small', { textContent: p.text }),
+        el('small', { textContent: stageText }), prog, ownHint && el('small', { textContent: 'Растёт от своих категорий' }), action);
       card.setAttribute('aria-pressed', active);
       return card;
     }));
@@ -736,10 +761,12 @@
   };
   function petTap(target) {
     if (!target.closest('.pet-slot')) return;
-    sfx('pet', 15);
+    const asleep = !G.petAwake(state.log, today(), state.petWokeOn);
+    if (asleep) { state.petWokeOn = today(); save(); }
+    sfx(asleep ? 'wake' : 'pet', 20);
     setMood('tap', 1100);   // Pets.render(id, 'tap'), потом снова состояние дня
     render();
-    toast(Object.keys(summary().today).length ? (PET_SAYS[state.pet] || 'Мяу!') : 'Спит… Сделай первое дело, и питомец проснётся');
+    toast(asleep ? 'Проснулся! Потянулся и ждёт, когда будешь готов' : (PET_SAYS[state.pet] || 'Мяу!'));
   }
   for (const id of ['avatar', 'studio-avatar']) {
     $(id).onclick = (e) => petTap(e.target);
