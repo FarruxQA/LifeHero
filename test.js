@@ -689,5 +689,35 @@ assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спо�
   // 13
   assert.ok(!logic.includes('Math.random') && !logic.includes('document'));
 }
+// аудит: ключи прототипа, id задач, сиротские рейды, бустеры
+{
+  const P = (o) => G.parseState(JSON.stringify({ log: [], ...o }));
+  for (const k of ['__proto__', 'constructor', 'toString']) {
+    assert.throws(() => G.makeEntry({ category: k, minutes: 20, date: '2026-12-05' }), /Неизвестная категория/);
+    assert.strictEqual(P({ timer: { category: k, start: 1 } }).timer, null);
+    assert.strictEqual(P({ tasks: [{ id: 'a', category: k, text: 'x' }] }).tasks.length, 0);
+  }
+  assert.strictEqual(({}).polluted, undefined);
+  assert.deepStrictEqual(P({ perks: [{ id: 'constructor', date: '2026-12-05' }] }).perks, []);
+  assert.strictEqual(P({ expeditions: [{ date: '2026-12-05', petId: 'kitten', location: 'constructor' }] }).expeditions[0].location, 'forest');
+  assert.deepStrictEqual(P({ tasks: [{ category: 'код', text: 'a' }, { id: 'x', category: 'код', text: 'b' }, { id: 'x', category: 'код', text: 'c' }] }).tasks.map((t) => t.id), ['t0', 'x', 't2']);
+  const orphan = P({ log: [{ date: '2026-12-05', category: 'код', minutes: 20, raid: 'r3' }] });
+  assert.ok(+G.nextRaidId(orphan.raids, orphan.raidSeq).slice(1) > 3);
+  assert.deepStrictEqual(P({ boosts: [{ date: '2026-12-05', until: 1e300 }, { date: '2026-12-06', until: 1e12 }] }).boosts, [{ date: '2026-12-06', until: 1e12 }]);
+  assert.strictEqual(G.validDate('2026-02-30'), false);
+}
+// убранный расходник «+1 бонус задачи»: старые сохранения грузятся, XP не даёт, монеты не возвращаются
+{
+  const d = '2026-12-05', log = [1, 2, 3, 4].map((i) => rec(d, 'код', 15, { done: true, note: 'n' + i }));
+  const p = G.parseState(JSON.stringify({ log, bonusSlots: { [d]: 1, '2026-12-06': 1, bad: 1, '2026-12-07': 2 } }));
+  assert.deepStrictEqual(Object.keys(p.bonusSlots), [d, '2026-12-06']);
+  const withSlot = G.summary(log, d, { bonusSlots: p.bonusSlots }), without = G.summary(log, d);
+  assert.strictEqual(withSlot.totalXp, without.totalXp);
+  assert.strictEqual(withSlot.stats['код'].xp, without.stats['код'].xp);
+  assert.strictEqual(G.spent({ bonusSlots: p.bonusSlots }), 200);
+  assert.strictEqual(G.spent({}), 0);
+  assert.strictEqual(G.PRICES.slot, undefined);
+  assert.strictEqual(G.dayStatus(withSlot, d, log).slotBuyable, false);
+}
 require('./test-part5.js');
 console.log('все тесты пройдены');

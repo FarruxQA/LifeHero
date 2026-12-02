@@ -15,8 +15,9 @@
       return raw ? G.parseState(raw) : G.emptyState();
     } catch (err) {
       // Не затираем нечитаемые данные: откладываем копию и не сохраняем поверх, если не вышло.
-      try { if (raw) localStorage.setItem(`${KEY}-broken`, raw); else storageBroken = true; } catch { storageBroken = true; }
-      setTimeout(() => toast(`Сохранение не прочиталось: ${err.message}`), 0);
+      storageBroken = true;   // первый save() не должен затереть нечитаемые данные
+      try { if (raw) localStorage.setItem(`${KEY}-broken`, raw); } catch { /* копия не записалась: всё равно не перезаписываем */ }
+      setTimeout(() => toast('Сохранение не прочиталось: данные сохранены в копии, прогресс не будет перезаписан'), 0);
       return G.emptyState();
     }
   }
@@ -82,7 +83,8 @@
     }, delay);
   }
 
-  function setMood(mood, ms) { petMood = mood; petMoodUntil = Date.now() + ms; setTimeout(render, ms + 50); }
+  let moodTimer = 0;
+  function setMood(mood, ms) { petMood = mood; petMoodUntil = Date.now() + ms; clearTimeout(moodTimer); moodTimer = setTimeout(render, ms + 50); }
 
   function addEntry(input) {
     const map = cats();
@@ -165,10 +167,10 @@
   function renderHero(s) {
     $('avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // только константы, числа и проверенные значения
     const map = cats();
-    const phrase = G.coach(s, state.log, today(), map);
+    const phrase = G.coach(s, state.log, today(), map, state.rerolls);
     if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
-    const ch = G.chapter ? G.chapter(state.log, today()) : null;
+    const ch = G.chapter(state.log, today());
     $('rank').textContent = `${s.title}${ch ? ` · Глава ${ch.num} «${ch.name}», неделя ${ch.week}/4` : ''} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
     $('streak').replaceChildren(ico('flame'), ' ' + s.streak.current);
     $('coins').replaceChildren(ico('coin'), ' ' + balanceOf(s));
@@ -348,11 +350,11 @@
   let expLoc = 'forest';   // выбранная локация вылазки (только интерфейс, не хранится)
   function renderExpeditions(balance) {
     const list = state.expeditions;
-    const cost = G.EXPEDITION_COST || 60;
+    const cost = G.EXPEDITION_COST;
     const sent = list.some((x) => x.date === today());
     const locs = G.EXPEDITION_LOCATIONS;
     const b = button(`Отправить на вылазку (${cost} монет)`, () => {
-      if (sent || summary() && balanceOf(summary(), list) < cost) return;
+      if (sent || balanceOf(summary(), list) < cost) return;
       const x = { id: `x-${today()}`, date: today(), petId: state.pet, cost, note: '', location: expLoc };
       state.expeditions = [...list, x];
       save(); render();
@@ -389,7 +391,7 @@
       const st = stageOf(s, p.id);
       art.innerHTML = petSvg(p.id, active ? petState(s) : 'idle', st.stage); // только константы
       const stageText = st.next === null ? `Стадия: ${st.name} · максимум`
-        : `Стадия: ${st.name} · ${st.into} / ${st.need} XP`;
+        : `Стадия: ${st.name} · ${fmt(st.into)} / ${fmt(st.need)} XP`;
       const prog = bar(st.next === null ? 1 : st.into, st.next === null ? 1 : st.need, `${p.name}: прогресс стадии`);
       prog.setAttribute('aria-valuenow', st.next === null ? 1 : st.into);
       const ownHint = p.id === 'robot' && !Object.values(cats()).some((c) => c.custom);
@@ -619,7 +621,7 @@
     }));
     return [el('h3', { textContent: r.name }),
       el('p', { textContent: `Осталось ${hp} из ${info.hp} мин урона` }), prog, armor,
-      r.subtasks.length ? list : null,
+      ...(r.subtasks.length ? [list] : []),
       el('div', { className: 'row-buttons' },
         button('В архив', () => { r.archived = true; save(); render(); }, 'ghost'),
         used ? el('small', { className: 'muted', textContent: 'Удалить нельзя: к рейду уже есть записи. Его можно убрать в архив.' })
@@ -684,8 +686,7 @@
       el('h3', { textContent: 'Расходники' }),
       el('div', { className: 'row-buttons' },
         buyBtn('Щит серии', P.shield, st.shieldBuyable, () => state.shields.push(d)),
-        buyBtn('Бустер ×2 на час', P.boost, st.boostBuyable, () => state.boosts.push({ date: d, until: Date.now() + 3600e3 })),
-        buyBtn('+1 бонус задачи', P.slot, st.slotBuyable, () => { state.bonusSlots[d] = 1; })),
+        buyBtn('Бустер ×2 на час', P.boost, st.boostBuyable, () => state.boosts.push({ date: d, until: Date.now() + 3600e3 }))),
       el('p', { className: 'muted', id: 'boost-left' }),
       el('h3', { textContent: 'Переброс квеста' }),
       el('div', { className: 'row-buttons' }, ...(rr.length ? rr.map(([id, c]) => buyBtn(c.label, P.reroll, true, () => {
@@ -993,6 +994,7 @@
       const next = G.parseState(await file.text());
       if (!confirm(`Заменить текущий прогресс (${state.log.length} записей) данными из файла (${next.log.length} записей)?`)) return;
       state = next;
+      storageBroken = false;
       applySettings(); save(); render();
       toast('Прогресс загружен');
     } catch (err) {
@@ -1046,7 +1048,6 @@
     if (!their) { toast('Ссылка дуэли повреждена'); return; }
     const r = Duel.compareDuel(Duel.buildDuel(state.log, cats(), their.start), their, today());
     const out = $('duel-result');
-    if (r.mismatch) { out.textContent = 'Дуэли разных недель'; return; }
     const st = { upcoming: 'Дуэль ещё не началась', active: 'Дуэль идёт', finished: 'Дуэль окончена' }[r.status];
     const win = r.status !== 'finished' ? '' : r.winner === 'me' ? ' Победа!' : r.winner === 'them' ? ' Соперник победил.' : ' Ничья.';
     out.textContent = `${st}. Ты: ${r.me.total}, соперник: ${r.them.total}.${win}`;

@@ -2,11 +2,13 @@
 (function (root) {
   'use strict';
 
-  const CATS = {
+  // словари без прототипа: ключи '__proto__', 'constructor' и т.п. не находятся
+  const dict = (o) => Object.assign(Object.create(null), o);
+  const CATS = dict({
     'код':   { stat: 'Мастерство', icon: 'code', label: 'Код',   rate: 1.5, limit: 240, quest: 30 },
     'учеба': { stat: 'Знания',     icon: 'book', label: 'Учёба', rate: 1.0, limit: 120, quest: 30 },
     'спорт': { stat: 'Тело',       icon: 'muscle', label: 'Спорт', rate: 1.0, limit: 90,  quest: 25 },
-  };
+  });
   const DONE_XP = 20, DONE_LIMIT = 3, DONE_MIN = 15, MAX_MIN = 480;
   const QUEST_COINS = 10, BOSS_COINS = 100, BOSS_HP = 800, AWARD_COINS = 50;
   const CRIT_BASE = 0.10, CRIT_COINS = 15, CRIT_DAY_MAX = 3;
@@ -73,7 +75,7 @@
       endings: ['Вершина встретила рассветом.', 'Спустился лёгкой рысью и с улыбкой.', 'Внизу его ждал тёплый чай и отдых.'],
       souvenirs: ['Камешек с вершины', 'Ледяной кристалл', 'Флажок пика', 'Орлиное перо', 'Значок восхождения', 'Снежинка-медаль'] },
   ];
-  const LOC_BY = Object.fromEntries(EXPEDITION_LOCATIONS.map((l) => [l.id, l]));
+  const LOC_BY = dict(Object.fromEntries(EXPEDITION_LOCATIONS.map((l) => [l.id, l])));
 
   // Одежда теперь бесплатная (см. LOOK). Монеты за снятые с продажи футболки возвращаются сами:
   // баланс считается из списка покупок, а неизвестные предметы при загрузке отбрасываются.
@@ -104,8 +106,8 @@
     { id: 'slayer',   name: 'Охотник',       icon: 'sword', text: '+10% урона по боссам',         bonus: { bossDamage: 0.10 } },
     { id: 'iron',     name: 'Железная воля', icon: 'ice', text: '+1 заморозка серии в неделю',  bonus: { freezes: 1 } },
   ];
-  const PET_BY = Object.fromEntries(PETS.map((p) => [p.id, p]));
-  const PERK_BY = Object.fromEntries(PERKS.map((p) => [p.id, p]));
+  const PET_BY = dict(Object.fromEntries(PETS.map((p) => [p.id, p])));
+  const PERK_BY = dict(Object.fromEntries(PERKS.map((p) => [p.id, p])));
 
   // Облик бесплатный и не влияет на опыт: опыт дают только реальные минуты.
   const LOOK = {
@@ -182,8 +184,9 @@
     return days;
   }
   const limitFor = (cat, date, map = CATS) => (date < V3_FROM && LEGACY_LIMIT[cat]) || map[cat].limit;
-  // Цены расходников и лимиты наград (3.1, часть 3). XP за монеты не продаётся, кроме «+1 бонус задачи».
-  const PRICES = { reroll: 30, shield: 80, boost: 50, slot: 100 }, REROLL_MAX = 2, REWARD_MAX = 20;
+  // Цены расходников и лимиты наград (3.1, часть 3). XP за монеты не продаётся.
+  // Расходник «+1 бонус задачи» убран по решению пользователя: XP только за минуты.
+  const PRICES = { reroll: 30, shield: 80, boost: 50 }, REROLL_MAX = 2, REWARD_MAX = 20, OLD_SLOT_PRICE = 100;
   const REWARD_ID = /^w[1-9]\d{0,2}$/;
   // Переброс квеста: детерминированный сдвиг от базы по хэшу «дата|категория|k».
   function questFor(cat, date, map = CATS, rerolls = {}) {
@@ -197,9 +200,9 @@
   const spent = (s) => (s.redeemed || []).reduce((a, r) => a + r.cost, 0)
     + Object.values(s.rerolls || {}).reduce((a, d) => a + Object.values(d).reduce((x, k) => x + k, 0), 0) * PRICES.reroll
     + (s.shields || []).length * PRICES.shield + (s.boosts || []).length * PRICES.boost
-    + Object.keys(s.bonusSlots || {}).length * PRICES.slot;
+    + Object.keys(s.bonusSlots || {}).length * OLD_SLOT_PRICE; // старые покупки слота: монеты не возвращаются
   function catalog(custom = []) {
-    const map = { ...CATS };
+    const map = dict(CATS);
     for (const c of custom) {
       map[c.id] = { stat: c.name, label: c.name, icon: c.icon, color: CUSTOM_COLORS[c.colorKey], rate: c.weight,
         limit: c.dailyLimit, quest: c.questMinutes, custom: true };
@@ -266,9 +269,10 @@
   }
 
   // FNV-1a 32 бит по UTF-8: детерминированный «кубик» для критов вместо генератора случайных чисел.
+  const ENC = new TextEncoder();
   function fnv1a32(str) {
     let h = 0x811c9dc5;
-    for (const b of new TextEncoder().encode(str)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    for (const b of ENC.encode(str)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
     return h;
   }
 
@@ -370,8 +374,8 @@
     let doneCount = 0, fullDays = 0, questCoins = 0, comboCoins = 0, bossDayCoins = 0;
     let critTotal = 0, critCoins = 0, critToday = 0, comboToday = 0, comboCoinsToday = 0, dailyDmg = 0;
 
-    const rerolls = extra.rerolls || {}, slots = extra.bonusSlots || {}, shieldList = extra.shields || [];
-    let boostCoins = 0, slotUsedToday = false;
+    const rerolls = extra.rerolls || {}, shieldList = extra.shields || [];
+    let boostCoins = 0;
     const chests = [], chestOpened = extra.chestOpened;
     const raidList = extra.raids || [], raidBy = Object.fromEntries(raidList.map((r) => [r.id, r])), raidDay = {};
     const byDate = {};
@@ -383,7 +387,7 @@
       const theme = bossTheme(date);
       // накануне активный день: записей минимум на DONE_MIN минут
       const rhythm = theme?.cond === 'rhythm' && (byDate[shiftDay(date, -1)] || []).reduce((a, e) => a + e.minutes, 0) >= DONE_MIN;
-      let customUsed = 0, customDone = 0, customQuests = 0, lateN = 0, slotLeft = slots[date] === 1, boostCombo = 0;
+      let customUsed = 0, customDone = 0, customQuests = 0, lateN = 0, boostCombo = 0;
       for (const e of list) {
         const cat = map[e.category], custom = !!cat.custom, v3 = rules3(e, map);
         const c = (st[e.category] ||= { minutes: 0, counted: 0, done: 0, quest: false, notes: new Set() });
@@ -403,7 +407,6 @@
           c.notes.add(key);
           if (fresh && (!custom || customDone < CUSTOM_DONE_LIMIT)) {
             if (c.done < DONE_LIMIT) base += DONE_XP;
-            else if (slotLeft) { base += DONE_XP; slotLeft = false; if (date === today) slotUsedToday = true; }
             c.done++;
             if (custom) customDone++;
           }
@@ -507,7 +510,7 @@
       perkPoints: { total, used: perks.length, free: Math.max(0, total - perks.length) },
       freezesUsed: sc.used, boostCoins, chests, chestCoins, chestToday,
       shields: { bought: shieldList.filter(validDate).length, used: sc.shieldsUsed || 0 },
-      slotToday: { bought: slots[today] === 1 ? 1 : 0, used: slotUsedToday ? 1 : 0 },
+      slotToday: { bought: 0, used: 0 }, // слот убран; поле оставлено для старых читателей
       petsUnlocked, petXp,
     };
   }
@@ -553,7 +556,7 @@
   }
 
   // Что ещё можно получить сегодня: остатки лимитов, бонусов задач, критов и комбо.
-  // extra = { rerolls, boosts } как в summary; slotToday и shields берутся из s (результат summary).
+  // extra = { rerolls, boosts } как в summary; shields берутся из s (результат summary).
   function dayStatus(s, today, log, map = CATS, extra = {}) {
     const cats = Object.fromEntries(Object.entries(map).map(([id, c]) => {
       const t = s.today[id] || { minutes: 0, done: 0 };
@@ -561,13 +564,11 @@
       return [id, { minutesLeft: Math.max(0, limitFor(id, today, map) - t.minutes), doneLeft: Math.max(0, DONE_LIMIT - t.done),
         questLeft, rerollable: questLeft > 0 && (extra.rerolls?.[today]?.[id] || 0) < REROLL_MAX }];
     }));
-    const slot = s.slotToday || { bought: 0, used: 0 };
     // общий пул бонусов задач своих категорий (s.today[id].done уже без дублей и сверх пула)
     const customDoneUsed = Object.entries(map).reduce((a, [id, c]) => a + (c.custom ? s.today[id]?.done || 0 : 0), 0);
     for (const [id, c] of Object.entries(map)) {
       if (c.custom) cats[id].doneLeft = Math.min(cats[id].doneLeft, Math.max(0, CUSTOM_DONE_LIMIT - customDoneUsed));
     }
-    if (slot.bought - slot.used > 0) for (const c of Object.values(cats)) if (c.doneLeft === 0) c.doneLeft = 1;
     const customUsed = Object.entries(map).reduce((a, [id, c]) => a + (c.custom ? Math.min(s.today[id]?.minutes || 0, c.limit) : 0), 0);
     // «за вчера» записывают именно во вчерашний день, поэтому остаток считаем по нему
     const lateDay = shiftDay(today, -1);
@@ -578,7 +579,7 @@
     return {
       cats, critsLeft: Math.max(0, CRIT_DAY_MAX - s.crits.today), nextCombo, comboLeft: Math.max(0, COMBO_DAY_MAX - s.combo.coinsToday),
       lateLeft: Math.max(0, LATE_MAX - lateUsed), customMinutesLeft: Math.max(0, CUSTOM_DAY_LIMIT - customUsed),
-      slotBuyable: !slot.bought && !Object.values(s.today).some((c) => c.done >= DONE_LIMIT),
+      slotBuyable: false, // расходник убран; ключ оставлен, чтобы не ломать чтение в app.js
       shieldBuyable: !s.shields || s.shields.bought - s.shields.used === 0,
       boostBuyable: !(extra.boosts || []).some((b) => b.date === today),
     };
@@ -623,7 +624,13 @@
     if (Array.isArray(data.tasks)) {
       state.tasks = data.tasks
         .filter((t) => t && map[t.category] && typeof t.text === 'string')
-        .map((t) => ({ id: String(t.id), category: t.category, text: t.text.slice(0, 200), when: typeof t.when === 'string' ? t.when.slice(0, 100) : '' }));
+        .map((t) => ({ id: t.id, category: t.category, text: t.text.slice(0, 200), when: typeof t.when === 'string' ? t.when.slice(0, 100) : '' }));
+      const seen = new Set();   // id обязан быть уникальной непустой строкой, иначе 't'+индекс
+      state.tasks.forEach((t, i) => {
+        let id = (typeof t.id === 'string' || typeof t.id === 'number') && String(t.id) ? String(t.id) : `t${i}`;
+        for (let k = i; seen.has(id); k++) id = `t${k}`;
+        seen.add(t.id = id);
+      });
     }
     const ids = new Set([...SHOP, ...PETS].map((i) => i.id)); // старые pet-* не входят: монеты возвращаются
     if (Array.isArray(data.owned)) state.owned = [...new Set(data.owned.filter((id) => ids.has(id)))];
@@ -684,7 +691,7 @@
       }
     }
     const rs = Number.isInteger(data.raidSeq) && data.raidSeq >= 0 ? Math.min(data.raidSeq, 1e6) : 0;
-    state.raidSeq = Math.max(rs, 0, ...state.raids.map((r) => +r.id.slice(1)));
+    state.raidSeq = Math.max(rs, 0, ...state.raids.map((r) => +r.id.slice(1)), ...state.log.map((e) => (e.raid ? +e.raid.slice(1) : 0)));
     const money = (r) => {   // название и цена награды: общая проверка для rewards и redeemed
       const name = r && typeof r.name === 'string' ? r.name.trim().slice(0, 40) : '';
       return name && Number.isFinite(r.cost) ? { name, cost: Math.min(500, Math.max(10, Math.round(r.cost / 10) * 10)) } : null;
@@ -710,8 +717,8 @@
       }
     }
     if (Array.isArray(data.shields)) state.shields = [...new Set(data.shields.filter(validDate))].sort().slice(0, 200);
-    for (const b of Array.isArray(data.boosts) ? data.boosts : []) {
-      if (b && validDate(b.date) && Number.isFinite(b.until) && !state.boosts.some((x) => x.date === b.date)) state.boosts.push({ date: b.date, until: b.until });
+    for (const b of Array.isArray(data.boosts) ? data.boosts.slice(0, 200) : []) {
+      if (b && validDate(b.date) && Number.isFinite(b.until) && Math.abs(b.until) <= 1e13 && !state.boosts.some((x) => x.date === b.date)) state.boosts.push({ date: b.date, until: b.until });
     }
     if (data.bonusSlots && typeof data.bonusSlots === 'object') {
       for (const [d, v] of Object.entries(data.bonusSlots)) if (validDate(d) && v === 1) state.bonusSlots[d] = 1;
@@ -735,7 +742,7 @@
   const api = {
     CATS, SHOP, PETS, PERKS, LOOK, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, BOSS_HP, AWARD_COINS,
     CRIT_BASE, CRIT_COINS, CRIT_DAY_MAX, COMBO_STEP, COMBO_MAX_STEP, COMBO_DAY_MAX, DAILY_BOSS_HP, DAILY_BOSS_COINS, PERK_EVERY,
-    fnv1a32, catalog, questFor, bossPhase, bossCaption, nextCustomId, TEXTS, CUSTOM_COLORS, CUSTOM_ICONS,
+    fnv1a32, validDate, catalog, questFor, bossPhase, bossCaption, nextCustomId, TEXTS, CUSTOM_COLORS, CUSTOM_ICONS,
     CUSTOM_MAX, CUSTOM_DAY_LIMIT, CUSTOM_DONE_LIMIT, CUSTOM_QUEST_MAX, LATE_MAX, V3_FROM, THEME_EPOCH, EXPEDITION_COST, limitFor, noteKey, bossTheme, chapter, expeditionFind,
     PET_STAGES, WAKE_MIN, EXPEDITION_LOCATIONS, petStage, petAwake, expeditionTale, petProfile,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
