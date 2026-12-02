@@ -50,14 +50,15 @@ assert.deepStrictEqual(old.look, G.emptyState().look);
 assert.deepStrictEqual(old.owned, ['cape']);
 assert.deepStrictEqual(old.equipped, {});
 const look = G.parseState(JSON.stringify({ log: [], look: { cls: 'coder', outfit: '#24262d', hair: '"/><script>', skin: 'red' } })).look;
-assert.deepStrictEqual(look, { style: 'pixel', seed: 0, cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
+assert.deepStrictEqual(look, { style: 'pixel', cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
 assert.strictEqual(G.parseState(JSON.stringify({ log: [], look: { cls: 'god' } })).look.cls, 'universal');
 // стиль рисовки и номер лица: только из списка и в пределах
 const st = (look) => G.parseState(JSON.stringify({ log: [], look })).look;
-assert.strictEqual(st({ style: '3d' }).style, '3d');
-assert.strictEqual(st({ style: 'classic' }).style, 'classic');   // старый выбор сохраняется
-assert.deepStrictEqual([st({ style: 'peeps', seed: 42 }).style, st({ style: 'peeps', seed: 42 }).seed], ['peeps', 42]);
-assert.deepStrictEqual([st({ style: '<svg>', seed: -1 }).style, st({ style: 'x', seed: 1.5 }).seed, st({ seed: 99999 }).seed], ['pixel', 0, 0]);
+// 3.0: остался только пиксельный герой, старые стили переводятся в pixel, номер лица отбрасывается
+assert.strictEqual(st({ style: '3d' }).style, 'pixel');
+assert.strictEqual(st({ style: 'classic' }).style, 'pixel');
+assert.deepStrictEqual([st({ style: 'peeps', seed: 42 }).style, 'seed' in st({ style: 'peeps', seed: 42 })], ['pixel', false]);
+assert.deepStrictEqual([st({ style: '<svg>', seed: -1 }).style, 'seed' in st({ seed: 99999 })], ['pixel', false]);
 assert.strictEqual(G.coins(full, ['wings']), 0);
 // босс недели считает только текущую неделю
 assert.strictEqual(sum([rec('2026-03-02', 'код', 240)]).boss.damage, 0);
@@ -223,7 +224,7 @@ assert.strictEqual(G.parseState(JSON.stringify({ log: [], onboarded: true })).on
 const N = '2026-12-08', O = '2026-12-01'; // новая и старая даты
 const xpS = (d) => sum([rec(d, 'спорт', 80), rec(d, 'спорт', 30)], d).stats['спорт'].xp;
 assert.deepStrictEqual([xpS(N), xpS(O)], [90, 60]);
-assert.strictEqual(G.CATS['спорт'].quest, 20);
+assert.deepStrictEqual([G.CATS['спорт'].quest, G.questFor('спорт', O)], [25, 20]); // 25 только с V3_FROM
 assert.deepStrictEqual([G.limitFor('спорт', O), G.limitFor('спорт', N), G.limitFor('код', O)], [60, 90, 240]);
 // повтор заметки: регистр, ё и пробелы
 const notes = (d) => ['фикс', 'Фикс ', 'тест', 'доки'].map((note) => rec(d, 'код', 15, { done: true, note }));
@@ -243,10 +244,10 @@ assert.deepStrictEqual([55, 56, 67, 68, 80].map(G.title), ['Мастер', 'Ле
 // тема босса
 const th = (d) => G.bossTheme(d)?.name ?? null;
 assert.deepStrictEqual(['2026-12-04', '2026-12-06', '2026-12-07', '2026-12-28', '2026-12-03'].map(th),
-  ['Каменный голем', 'Каменный голем', 'Баг-гидра', 'Каменный голем', null]);
-assert.strictEqual(G.bossTheme('2026-12-14').name, 'Сфинкс');
-assert.strictEqual(G.bossTheme('2026-12-21').name, 'Хаос-страж');
-assert.strictEqual(G.summary([], '2026-12-05').bossTheme.name, 'Каменный голем');
+  ['Сборщик', 'Сборщик', 'Хроно-Дрон', 'Сборщик', null]);
+assert.strictEqual(G.bossTheme('2026-12-14').name, 'Архитектор');
+assert.strictEqual(G.bossTheme('2026-12-21').name, 'Ядро Ритма');
+assert.strictEqual(G.summary([], '2026-12-05').bossTheme.name, 'Сборщик');
 near(G.summary([rec('2026-12-05', 'спорт', 60)], '2026-12-05').boss.damage, 60 * 1.1, 'голем: спорт +10%');
 near(G.summary([rec('2026-12-05', 'код', 60)], '2026-12-05').boss.damage, 90, 'голем: код без бонуса');
 near(G.summary([rec('2026-12-05', 'спорт', 60)], '2026-12-05').dailyBoss.damage, 66, 'бонус и в боссе дня');
@@ -262,7 +263,8 @@ assert.strictEqual(G.coins(full, []), full.coinsEarned);
 const ex = G.parseState(JSON.stringify({ log: [], expeditions: [
   { date: N, pet: 'kitten' }, { date: N, pet: 'firefox' }, { date: '2026-12-09', pet: 'dog' },
   { date: '2026-02-30', pet: 'kitten' }, null, 'x', { date: '2026-12-10', pet: 'firefox' }] }));
-assert.deepStrictEqual(ex.expeditions, [{ date: N, pet: 'kitten' }, { date: '2026-12-10', pet: 'firefox' }]);
+assert.deepStrictEqual(ex.expeditions, [
+  { id: `x-${N}`, date: N, petId: 'kitten', cost: 60, note: '' }, { id: 'x-2026-12-10', date: '2026-12-10', petId: 'firefox', cost: 60, note: '' }]);
 assert.deepStrictEqual(G.parseState(JSON.stringify({ log: [] })).expeditions, []);
 assert.deepStrictEqual(G.emptyState().expeditions, []);
 // coach: тёплая встреча
@@ -298,8 +300,104 @@ assert.strictEqual(G.dayXp({ 'спорт': { minutes: 100, done: 0 } })['спо�
   assert.ok(!/\$\{[^}]*\.icon\b/.test(fs.readFileSync('app.js', 'utf8')), 'имя иконки попало в текст');
   const used = [...Object.values(G.CATS), ...G.PETS, ...G.PERKS, ...G.LOOK.cls,
     ...G.summary([], '2026-03-10').awards].map((x) => x.icon);
-  for (const n of [...used, ...I.NAMES])
+  for (const n of [...used, ...G.CUSTOM_ICONS, ...I.NAMES])
     assert.match(I.svg(n), /^<svg [^<]*viewBox="0 0 8 8"[^<]*><path d="(M[0-7] [0-7]h1v1h-1z)+"\/><\/svg>$/, n);
   for (const n of ['nope', 'constructor', '__proto__', '<img>']) assert.strictEqual(I.svg(n), '');
+}
+
+// ---------- 3.0, дельта: свои категории, «вчера», роботы ----------
+{
+  const V = '2026-12-10', cus = (id, o = {}) => ({ id, name: 'Моя', weight: 1, dailyLimit: 240, questMinutes: 10, colorKey: 'mint', icon: 'rocket', ...o });
+  const cm = (n, o) => G.catalog(Array.from({ length: n }, (_, i) => cus(`c${i + 1}`, o)));
+  const sm = (log, map, d = V, extra = {}) => G.summary(log, d, { cats: map, ...extra });
+  // 1-2. квест «Спорта»
+  assert.deepStrictEqual([G.questFor('спорт', '2026-12-03'), G.questFor('спорт', '2026-12-04')], [20, 25]);
+  const qc = (d) => { const s = G.summary([rec(d, 'спорт', 22)], d); return s.coinsEarned - s.crits.coins - s.comboCoins - G.AWARD_COINS; };
+  assert.deepStrictEqual([qc('2026-11-20'), qc('2026-12-10')], [G.QUEST_COINS, 0]);
+  // 3. карта категорий
+  assert.strictEqual(G.catalog([cus('c1', { weight: 1.2 })]).c1.rate, 1.2);
+  assert.strictEqual(G.catalog().код, G.CATS.код);
+  // 4. общий пул минут
+  assert.strictEqual(sm([rec(V, 'c1', 100), rec(V, 'c2', 100)], cm(2)).totalXp, 120);
+  // 5. общий пул бонусов задач
+  const tasks = (d) => Array.from({ length: 18 }, (_, i) => rec(V, `c${i % 6 + 1}`, 15, { done: d, note: `n${i}` }));
+  near(sm(tasks(true), cm(6)).totalXp - sm(tasks(false), cm(6)).totalXp, 3 * G.DONE_XP, 'пул задач');
+  // 6. монеты за квесты: не больше двух категорий
+  assert.strictEqual(sm([1, 2, 3, 4].map((i) => rec(V, `c${i}`, 10)), cm(4)).coinsEarned, 2 * G.QUEST_COINS + G.AWARD_COINS);
+  // 7. уровни и очки перков не растут от пустой категории
+  const baseLog = [rec(V, 'код', 30)];
+  assert.deepStrictEqual([sm(baseLog, cm(1)).levels, sm(baseLog, cm(1)).perkPoints.total], [sm(baseLog).levels, sm(baseLog).perkPoints.total]);
+  assert.strictEqual(sm([...baseLog, rec(V, 'c1', 20)], cm(1)).levels, sm(baseLog).levels);
+  // 8. «Гармония» только по базовым квестам
+  const harm = sm([rec(V, 'код', 30), rec(V, 'учеба', 30), rec(V, 'спорт', 25)], cm(1));
+  assert.ok(harm.awards.find((a) => a.id === 'full').got);
+  // 9-11. parseState
+  const pc = (customCategories, log = []) => G.parseState(JSON.stringify({ log, customCategories }));
+  const bad = pc([{ id: 'c1', name: ' Х ', weight: 9, dailyLimit: 1, questMinutes: 99, icon: '<script>', colorKey: 'x', archived: 'yes' }]).customCategories[0];
+  assert.deepStrictEqual(bad, { id: 'c1', name: 'Х', weight: 1.5, dailyLimit: 30, questMinutes: 60, colorKey: 'ruby', icon: G.CUSTOM_ICONS[0] });
+  assert.strictEqual(pc(Array.from({ length: 8 }, (_, i) => cus(`c${i + 1}`))).customCategories.length, 6);
+  assert.deepStrictEqual(pc([cus('c1'), cus('c1'), cus('x1'), cus('c2', { name: '  ' })]).customCategories.map((c) => c.id), ['c1']);
+  const stub = pc([], [rec(V, 'c3', 20)]);
+  assert.deepStrictEqual([stub.log.length, stub.customCategories[0].name, stub.customCategories[0].archived], [1, 'Без названия', true]);
+  // 12-13. «вчера»: третья и дальше запись без бонуса, комбо и крита
+  const four = (extra) => Array.from({ length: 4 }, (_, i) => rec(N, 'код', 20, { done: true, note: `z${i}`, ...extra }));
+  const lt = G.summary(four({ late: true }), N), pl4 = G.summary(four(), N);
+  assert.strictEqual(lt.totalXp, 80 * 1.5 + 2 * G.DONE_XP);
+  assert.strictEqual(pl4.totalXp, 80 * 1.5 + 3 * G.DONE_XP);
+  assert.deepStrictEqual([lt.comboCoins, pl4.comboCoins, lt.combo.today], [2, 2 + 4 + 6, 2]);
+  const crit = (k) => Math.min(3, [1, 2, 3, 4].slice(0, k).filter((n) => G.fnv1a32(`${N}|${n}`) / 2 ** 32 < 0.10).length);
+  assert.deepStrictEqual([lt.crits.total, pl4.crits.total], [crit(2), crit(4)]);
+  assert.strictEqual(G.makeEntry({ category: 'код', minutes: 20, date: N, late: true }).late, true);
+  assert.strictEqual('late' in G.makeEntry({ category: 'код', minutes: 20, date: N, late: 'yes' }), false);
+  const nx = G.shiftDay(N, 1), ds = G.dayStatus(G.summary(four({ late: true }), nx), nx, four({ late: true }), cm(1));
+  assert.deepStrictEqual([ds.lateLeft, ds.customMinutesLeft], [0, 120]);
+  // 14-15. вылазки (в игре id питомца «firefox», «fox» — только имя иконки)
+  const px = G.parseState(JSON.stringify({ log: [], expeditions: [{ date: '2026-12-05', pet: 'firefox', cost: 0, note: 'x'.repeat(200) }] })).expeditions;
+  assert.deepStrictEqual([px[0].id, px[0].petId, px[0].cost, px[0].note.length], ['x-2026-12-05', 'firefox', 60, 120]);
+  assert.strictEqual(G.expeditionFind(px[0]), G.expeditionFind({ date: '2026-12-05', pet: 'firefox' }));
+  assert.strictEqual(G.coins(full, [], px), Math.max(0, full.coinsEarned - 60));
+  // 16-17. облик, Python-фикстура, настройки
+  assert.strictEqual('seed' in G.parseState(JSON.stringify({ log: [], look: { style: '3d', seed: 5 } })).look, false);
+  const py = G.parseState('{"log":[{"date":"2025-01-02","category":"учёба","minutes":30}]}');
+  assert.deepStrictEqual([py.log.length, py.customCategories, py.uiPrefs.calmMotion, py.uiPrefs.highContrast], [1, [], false, false]);
+  assert.deepStrictEqual(G.parseState(JSON.stringify({ log: [], uiPrefs: { calmMotion: 1, highContrast: true } })).uiPrefs, { highContrast: true, calmMotion: false });
+  // 18-19. роботы
+  assert.strictEqual(G.bossTheme('2026-12-04').id, 'C-01');
+  assert.strictEqual(G.bossTheme('2026-12-25').id, 'X-00');
+  assert.deepStrictEqual([[0, 800], [300, 800], [600, 800], [800, 800]].map(([d, h]) => G.bossPhase(d, h)), [1, 2, 3, 'down']);
+  assert.strictEqual(G.summary([rec('2026-12-05', 'спорт', 60)], '2026-12-05').boss.phase, 1);
+  // ритм: бонус только если накануне был активный день
+  near(G.summary([rec('2026-12-25', 'код', 60)], '2026-12-25').boss.damage, 90, 'ритм без вчера');
+  near(G.summary([rec('2026-12-24', 'код', 60), rec('2026-12-25', 'код', 60)], '2026-12-25').boss.damage, 90 + 90 * 1.1, 'ритм');
+  assert.strictEqual(G.bossCaption(G.bossTheme('2026-12-04')), 'Робо-босс недели: C-01 Сборщик — цель 800 XP; мягкий бонус +10% урона в категории «Спорт».');
+  // 20. робо-компаньон только для своих категорий
+  near(sm([rec(V, 'c1', 30, { pet: 'robot' })], cm(1)).totalXp, 33, 'робот в своей');
+  near(sm([rec(V, 'код', 30, { pet: 'robot' })], cm(1)).totalXp, 45, 'робот в «Код»');
+  // 21. makeEntry с картой
+  assert.throws(() => G.makeEntry({ category: 'c1', minutes: 20, date: V }), /Неизвестная категория/);
+  assert.strictEqual(G.makeEntry({ category: 'c1', minutes: 20, date: V }, cm(1)).category, 'c1');
+  // тексты и id
+  assert.match(away(8), /Прогресс бережно сохранён, штрафов нет\. Сегодня хватит 15 минут в любой категории, чтобы спокойно войти в ритм\./);
+  assert.deepStrictEqual([G.nextCustomId([]), G.nextCustomId([cus('c1'), cus('c4')]), G.nextCustomId(Array.from({ length: 6 }, (_, i) => cus(`c${i + 1}`)))], ['c1', 'c5', null]);
+  // customSeq: id не переиспользуется после удаления
+  assert.strictEqual(G.nextCustomId([cus('c1')], 3), 'c4');
+  assert.strictEqual(pc([cus('c2')]).customSeq, 2);
+  assert.strictEqual(G.parseState(JSON.stringify({ log: [], customSeq: 5, customCategories: [cus('c2')] })).customSeq, 5);
+  assert.strictEqual(G.parseState(JSON.stringify({ log: [], customSeq: 'x' })).customSeq, 0);
+  // 7 категорий: заглушка сверх лимита 6 не теряет запись
+  const seven = pc(Array.from({ length: 6 }, (_, i) => cus(`c${i + 1}`)), [rec(V, 'c7', 20)]);
+  assert.deepStrictEqual([seven.customCategories.length, seven.log.length, seven.customCategories[6].archived], [7, 1, true]);
+  // (3) byDay = summary: late cap, пул задач своих категорий, остаток в dayStatus
+  const cl = Array.from({ length: 5 }, (_, i) => rec(V, `c${i % 2 + 1}`, 15, { done: true, note: `q${i}` }));
+  const cs = sm(cl, cm(2)), cdn = Object.values(G.summary(cl, V, { cats: cm(2) }).today).reduce((a, t) => a + t.done, 0);
+  assert.strictEqual(cdn, G.CUSTOM_DONE_LIMIT);
+  assert.strictEqual(G.dayStatus(cs, V, cl, cm(2)).cats.c1.doneLeft, 0);
+  const lateLog = [rec(N, 'код', 20, { late: true }), rec(N, 'код', 20, { late: true }), rec(N, 'код', 20, { late: true }), rec(N, 'код', 20, { done: true, note: 'a', late: true })];
+  assert.strictEqual(G.summary(lateLog, N).today.код.done, 0);
+  // (4) своя категория до V3_FROM: правила 3.0 (дедуп заметки, пул задач)
+  const old = '2026-11-20', dup = [rec(old, 'c1', 20, { done: true, note: 'a' }), rec(old, 'c1', 20, { done: true, note: 'a' })];
+  near(sm(dup, cm(1), old).totalXp - sm(dup.map((e) => ({ ...e, done: false })), cm(1), old).totalXp, G.DONE_XP, 'дедуп до V3');
+  // (8) ритм: вчера меньше DONE_MIN минут не считается активным днём
+  near(G.summary([rec('2026-12-24', 'код', 10), rec('2026-12-25', 'код', 60)], '2026-12-25').boss.damage, 90 + 15, 'ритм: вчера 10 минут (без бонуса)');
 }
 console.log('все тесты пройдены');

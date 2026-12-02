@@ -3,7 +3,8 @@
   const G = window.Game;
   const KEY = 'lifehero-v1';   // ключ не меняем: так старые сохранения подхватываются сами
   const $ = (id) => document.getElementById(id);
-  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COLOR_NAMES = { ruby: 'рубин', amber: 'янтарь', mint: 'мята', sky: 'небо', violet: 'фиолет', rose: 'роза' };
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('calm');
 
   // Всё хранение идёт через load и save: сюда позже подключается сервер.
   let storageBroken = false;
@@ -29,7 +30,8 @@
   let pendingTask = null;
   let petMood = null, petMoodUntil = 0;   // временное состояние питомца после события
   const today = () => G.dayKey(new Date());
-  const summary = () => G.summary(state.log, today(), { perks: state.perks, owned: state.owned, ownedAt: state.ownedAt });
+  const cats = () => G.catalog(state.customCategories);   // базовые и свои категории
+  const summary = () => G.summary(state.log, today(), { perks: state.perks, owned: state.owned, ownedAt: state.ownedAt, cats: cats() });
   const petInfo = (id) => G.PETS.find((p) => p.id === id) || G.PETS[0];
 
   // Текст пользователя попадает в страницу только через textContent.
@@ -58,6 +60,8 @@
   // Звук и вибрация уважают настройки игрока.
   function applySettings() {
     document.documentElement.dataset.theme = state.settings.theme;
+    document.body.classList.toggle('calm', !!state.uiPrefs.calmMotion);
+    document.body.classList.toggle('hc', !!state.uiPrefs.highContrast);
     document.querySelector('meta[name="theme-color"]').content = state.settings.theme === 'light' ? '#f4f5fa' : '#12131a';
     window.Sound?.configure({ sound: state.settings.sound, vibrate: state.settings.vibrate });
   }
@@ -77,24 +81,25 @@
   function setMood(mood, ms) { petMood = mood; petMoodUntil = Date.now() + ms; setTimeout(render, ms + 50); }
 
   function addEntry(input) {
-    const entry = G.makeEntry({ ...input, pet: state.pet });
-    const dup = !!G.noteKey && entry.done && entry.date >= G.V3_FROM && state.log.some((x) => x.date === entry.date
+    const map = cats();
+    const entry = G.makeEntry({ ...input, pet: state.pet }, map);
+    const dup = entry.done && entry.date >= G.V3_FROM && state.log.some((x) => x.date === entry.date
       && x.category === entry.category && x.done && G.noteKey(x.note) === G.noteKey(entry.note));
     const before = summary();
     state.log.push(entry);
     const after = summary();
     save();
 
-    const stat = G.CATS[entry.category].stat;
+    const stat = map[entry.category].stat;
     const was = before.stats[entry.category], now = after.stats[entry.category];
     const xp = now.xp - was.xp, coins = after.coinsEarned - before.coinsEarned;
     const crit = after.crits.total > before.crits.total;
     const levelUp = now.level > was.level;
     const lines = [`+${fmt(xp)} XP → ${stat}`];
-    const used = G.byDay(state.log)[entry.date][entry.category].minutes;
-    const lim = G.limitFor ? G.limitFor(entry.category, entry.date) : G.CATS[entry.category].limit;
+    const used = G.byDay(state.log, map)[entry.date][entry.category].minutes;
+    const lim = G.limitFor(entry.category, entry.date, map);
     if (used > lim) lines.push(`Дневной лимит ${lim} мин: лишнее не даёт опыта`);
-    if (dup) lines.push('Похожая запись уже учтена сегодня — бонус за задачу не удваивается, чтобы прогресс оставался честным.');
+    if (dup) lines.push(G.TEXTS.repeatNote);
     if (crit) lines.push(`Критический успех! +${G.CRIT_COINS} монет`);
     if (entry.date === today() && after.combo.today >= 2) lines.push(`Комбо ×${after.combo.today}`);
     if (levelUp) lines.push(`${stat}: уровень ${now.level}`);
@@ -107,7 +112,7 @@
 
     floatNum(`+${fmt(xp)} XP`, 'xp');
     if (coins > 0) floatNum(`+${coins} монет`, crit ? 'crit' : 'coin', 250);
-    if (levelUp) { sfx('levelup', [40, 60, 80]); setMood('celebrate', 3500); }
+    if (levelUp) { sfx('levelup', [40, 60, 80]); setMood('cheer', 3500); }
     else if (crit) { sfx('crit', [30, 40, 30]); setMood('happy', 2500); }
     else { sfx('done', 25); setMood('happy', 2500); }
     if (after.boss.defeated !== before.boss.defeated || after.dailyBoss.defeated !== before.dailyBoss.defeated) {
@@ -148,19 +153,20 @@
 
   function renderHero(s) {
     $('avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // только константы, числа и проверенные значения
-    const phrase = G.coach(s, state.log, today());
+    const map = cats();
+    const phrase = G.coach(s, state.log, today(), map);
     if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
     const ch = G.chapter ? G.chapter(state.log, today()) : null;
     $('rank').textContent = `${s.title}${ch ? ` · Глава ${ch.num} «${ch.name}», неделя ${ch.week}/4` : ''} · сумма уровней ${s.levels} · ${fmt(s.totalXp)} XP`;
     $('streak').replaceChildren(ico('flame'), ' ' + s.streak.current);
-    $('coins').replaceChildren(ico('coin'), ' ' + G.coins(s, state.owned, state.expeditions || []));
+    $('coins').replaceChildren(ico('coin'), ' ' + G.coins(s, state.owned, state.expeditions));
     $('combo').hidden = s.combo.today < 2;
     $('combo').replaceChildren(ico('bolt'), ` Комбо ×${s.combo.today}`);
-    $('stats').replaceChildren(...Object.entries(s.stats).map(([id, v]) => el('div', { className: 'stat' },
-      el('div', {}, el('b', {}, ico(G.CATS[id].icon), ` ${G.CATS[id].stat} · ур. ${v.level}`),
+    $('stats').replaceChildren(...Object.entries(s.stats).filter(([id, v]) => !archived(id) || v.into > 0 || v.level > 1).map(([id, v]) => el('div', { className: 'stat' },
+      el('div', {}, el('b', {}, ico(map[id].icon), ` ${map[id].stat} · ур. ${v.level}`),
         el('small', { textContent: `ещё ${fmt(v.left)} XP` })),
-      bar(v.into, v.need, `${G.CATS[id].stat}: прогресс уровня`))));
+      bar(v.into, v.need, `${map[id].stat}: прогресс уровня`))));
     const p = petInfo(state.pet);
     const buffs = [[p.icon, `${p.name}: ${p.text}`]];
     for (const chosen of state.perks) {
@@ -172,29 +178,39 @@
     $('buffs').replaceChildren(...buffs.map(([icon, text]) => el('li', { className: 'buff' }, ico(icon), el('span', { textContent: text }))));
   }
 
+  const archived = (id) => !!state.customCategories.find((c) => c.id === id)?.archived;
+  const activeCats = () => Object.entries(cats()).filter(([id]) => !archived(id));
+  const PHASES = { 1: 'Фаза 1 · Броня', 2: 'Фаза 2 · Ядро открыто', 3: 'Фаза 3 · Перегрев', down: 'Робот повержен' };
+
   function bossBlock(box, b, text) {
     box.replaceChildren(el('p', { textContent: text }), bar(b.hp - Math.min(b.damage, b.hp), b.hp, 'Здоровье босса'));
     box.lastChild.classList.add('boss');
   }
 
   function renderToday(s) {
-    $('quests').replaceChildren(...Object.entries(G.CATS).map(([id, c]) => {
-      const m = s.today[id]?.minutes || 0;
-      return el('li', { className: m >= c.quest ? 'got' : '' },
-        el('div', {}, el('b', {}, ico(m >= c.quest ? 'check' : c.icon), ` ${c.label}: ${c.quest} мин`),
-          el('small', {}, `${Math.min(m, c.quest)}/${c.quest} · `, ico('coin'), ` ${G.QUEST_COINS}+`)),
-        bar(m, c.quest, `Квест «${c.label}»`));
+    const map = cats();
+    $('quests').replaceChildren(...activeCats().map(([id, c]) => {
+      const m = s.today[id]?.minutes || 0, q = G.questFor(id, today(), map);
+      return el('li', { className: m >= q ? 'got' : '' },
+        el('div', {}, el('b', {}, ico(m >= q ? 'check' : c.icon), ` ${c.label}: ${q} мин`),
+          el('small', {}, `${Math.min(m, q)}/${q} · `, ico('coin'), ` ${G.QUEST_COINS}+`)),
+        bar(m, q, `Квест «${c.label}»`));
     }));
     const d = s.dailyBoss, w = s.boss;
     bossBlock($('daily-boss'), d, d.defeated ? `Побеждён! +${G.DAILY_BOSS_COINS} монет` : `Осталось ${fmt(d.hp - d.damage)} из ${d.hp}. Каждый XP за сегодня — удар.`);
     bossBlock($('boss'), w, w.defeated ? `Побеждён! +${G.BOSS_COINS} монет` : `Осталось ${fmt(w.hp - w.damage)} из ${w.hp}. Каждый XP за эту неделю — удар.`);
     const th = s.bossTheme ?? null;
-    if (th) $('boss').append(el('p', { className: 'muted', textContent: `${th.name}: ${th.cat && G.CATS[th.cat] ? `+10% урона от «${G.CATS[th.cat].label}»` : 'все категории ровно'}` }));
+    $('robo-boss').hidden = !th;
+    if (th) {
+      $('robo-caption').textContent = G.bossCaption(th, map);
+      $('robo-phase').textContent = PHASES[w.phase] || '';
+      $('robo-boss').dataset.phase = w.phase;
+    }
   }
 
   function renderTasks() {
     $('tasks').replaceChildren(...(state.tasks.length ? state.tasks.map((t) => el('li', { className: 'row' },
-      el('span', {}, el('b', {}, ico(G.CATS[t.category].icon), ' ' + t.text),
+      el('span', {}, el('b', {}, ico((cats()[t.category] || G.CATS['код']).icon), ' ' + t.text),
         t.when ? el('small', { className: 'when' }, ico('timer'), ' ' + t.when) : null),
       el('span', { className: 'actions' },
         button('Выполнено', () => {
@@ -226,7 +242,7 @@
     }));
     const recent = state.log.map((e, i) => [e, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).slice(0, 50);
     $('log').replaceChildren(...(recent.length ? recent.map(([e, i]) => el('li', { className: 'row' },
-      el('span', {}, el('b', {}, ico(G.CATS[e.category].icon), ` ${e.minutes} мин`, ...(e.done ? [' ', ico('check')] : []), ...(e.pet ? [' ', ico(petInfo(e.pet).icon)] : [])),
+      el('span', {}, el('b', {}, ico((cats()[e.category] || G.CATS['код']).icon), ` ${e.minutes} мин`, ...(e.done ? [' ', ico('check')] : []), ...(e.late ? [' (вчера)'] : []), ...(e.pet ? [' ', ico(petInfo(e.pet).icon)] : [])),
         el('small', { textContent: ` ${e.date}${e.note ? ' · ' + e.note : ''}` })),
       button('✕', () => {
         if (!confirm('Удалить эту запись? Опыт и монеты пересчитаются.')) return;
@@ -237,14 +253,14 @@
   }
 
   function buy(id, price, s) {
-    if (G.coins(s, state.owned, state.expeditions || []) < price) return false;
+    if (G.coins(s, state.owned, state.expeditions) < price) return false;
     state.owned.push(id);
     state.ownedAt[id] = today();
     return true;
   }
 
   function renderShop(s) {
-    const balance = G.coins(s, state.owned, state.expeditions || []);
+    const balance = G.coins(s, state.owned, state.expeditions);
     $('shop').replaceChildren(...G.SHOP.map((item) => {
       const owned = state.owned.includes(item.id), on = state.equipped[item.slot] === item.id;
       const action = owned
@@ -278,12 +294,12 @@
 
   // Студия героя: живой предпросмотр и все параметры облика.
   const PRESETS = [
-    { name: 'Ночной кодер', look: { style: 'classic', cls: 'coder', figure: 'slim', hairStyle: 'spiky', outfit: '#24262d', hair: '#1b1d26', skin: '#e2a77a' } },
-    { name: 'Отличница', look: { style: 'classic', cls: 'scholar', figure: 'standard', hairStyle: 'bun', outfit: '#3e7bfa', hair: '#b5502b', skin: '#f6cba5' } },
-    { name: 'Атлет', look: { style: 'classic', cls: 'athlete', figure: 'broad', hairStyle: 'short', outfit: '#e5484d', hair: '#4a2f22', skin: '#b97a4f' } },
-    { name: 'Рыцарь 3D', look: { style: '3d', cls: 'universal' } },
-    { name: 'Мультяшка', look: { style: 'adventurer', cls: 'universal', hair: '#ff5c8a', skin: '#f6cba5' } },
+    { name: 'Ночной кодер', look: { cls: 'coder', figure: 'slim', hairStyle: 'spiky', outfit: '#24262d', hair: '#1b1d26', skin: '#e2a77a' } },
+    { name: 'Отличница', look: { cls: 'scholar', figure: 'standard', hairStyle: 'bun', outfit: '#3e7bfa', hair: '#b5502b', skin: '#f6cba5' } },
+    { name: 'Атлет', look: { cls: 'athlete', figure: 'broad', hairStyle: 'short', outfit: '#e5484d', hair: '#4a2f22', skin: '#b97a4f' } },
+    { name: 'Универсал', look: { cls: 'universal', figure: 'standard', hairStyle: 'long', outfit: '#30a46c', hair: '#ff5c8a', skin: '#f6cba5' } },
   ];
+
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   function setLook(patch) {
     Object.assign(state.look, patch);
@@ -301,10 +317,7 @@
   function renderStudio(s) {
     $('studio-avatar').innerHTML = window.Avatar.render(s, sceneOpts(s)); // те же проверенные значения, что и у героя
     $('presets').replaceChildren(...PRESETS.map((p) => button(p.name, () => setLook(p.look))));
-    optionRow('styles', G.LOOK.style, 'style', (x) => x.name, (x) => x.id);
-    $('new-face').hidden = state.look.style === 'classic' || state.look.style === '3d';
     optionRow('classes', G.LOOK.cls, 'cls', (x) => x.name, (x) => x.id);
-    $('classic-only').hidden = state.look.style !== 'classic';
     optionRow('figures', G.LOOK.figure, 'figure');
     optionRow('hairstyles', G.LOOK.hairStyle, 'hairStyle');
     for (const key of ['outfit', 'hair', 'skin']) {
@@ -322,12 +335,12 @@
   }
 
   function renderExpeditions(balance) {
-    const list = state.expeditions || [];
+    const list = state.expeditions;
     const cost = G.EXPEDITION_COST || 60;
     const sent = list.some((x) => x.date === today());
     const b = button(`Отправить на вылазку (${cost} монет)`, () => {
       if (sent || summary() && G.coins(summary(), state.owned, list) < cost) return;
-      const x = { date: today(), pet: state.pet };
+      const x = { id: `x-${today()}`, date: today(), petId: state.pet, cost, note: '' };
       state.expeditions = [...list, x];
       save(); render();
       toast(`Питомец вернулся с вылазки: ${G.expeditionFind ? G.expeditionFind(x) : 'ничего не нашёл'}`);
@@ -336,11 +349,11 @@
     $('expeditions').replaceChildren(el('h3', { textContent: 'Вылазки' }),
       el('p', { className: 'muted', textContent: 'Одна в день. Монеты тратятся, опыт не растёт: вылазка — только забава.' }), b,
       el('ul', { className: 'exp-list' }, ...list.slice(-5).reverse().map((x) => el('li', {},
-        ico(petInfo(x.pet).icon), ` ${x.date} · ${G.expeditionFind ? G.expeditionFind(x) : ''}`))));
+        ico(petInfo(x.petId).icon), ` ${x.date} · ${G.expeditionFind ? G.expeditionFind(x) : ''}`))));
   }
 
   function renderPets(s) {
-    const balance = G.coins(s, state.owned, state.expeditions || []);
+    const balance = G.coins(s, state.owned, state.expeditions);
     $('pet-grid').replaceChildren(...G.PETS.map((p) => {
       const has = p.price === 0 || state.owned.includes(p.id) || s.petsUnlocked.includes(p.id);
       const active = state.pet === p.id;
@@ -411,10 +424,20 @@
       };
       return el('div', { className: 'settings-row' }, el('span', {}, ico(icon), ' ' + label), sw);
     };
+    const uiRow = (label, key, icon) => {
+      const sw = el('button', { type: 'button', className: 'switch' });
+      sw.setAttribute('aria-label', label);
+      sw.setAttribute('role', 'switch');
+      sw.setAttribute('aria-checked', !!state.uiPrefs[key]);
+      sw.onclick = () => { state.uiPrefs[key] = !state.uiPrefs[key]; applySettings(); save(); render(); sfx('click', 10); };
+      return el('div', { className: 'settings-row' }, el('span', {}, ico(icon), ' ' + label), sw);
+    };
     $('settings').replaceChildren(
       row('Звуки', 'sound', state.settings.sound, 'sound'),
       row('Вибрация на телефоне', 'vibrate', state.settings.vibrate, 'vibrate'),
-      row('Светлая тема', 'theme', state.settings.theme === 'light', 'sun'));
+      row('Светлая тема', 'theme', state.settings.theme === 'light', 'sun'),
+      uiRow('Спокойное движение (без анимаций)', 'calmMotion', 'sprout'),
+      uiRow('Высокий контраст', 'highContrast', 'star'));
   }
 
   // Резервная копия: дата последней и мягкое напоминание раз в две недели.
@@ -434,8 +457,8 @@
 
   // Статус дня: что ещё можно получить сегодня.
   function renderStatus(s) {
-    const st = G.dayStatus(s, today(), state.log);
-    const items = Object.entries(G.CATS).map(([id, c]) => {
+    const st = G.dayStatus(s, today(), state.log, cats());
+    const items = activeCats().map(([id, c]) => {
       const x = st.cats[id];
       return [c.icon, c.label, x.minutesLeft ? `ещё ${x.minutesLeft} мин дадут опыт · бонус задачи ×${x.doneLeft}` : `лимит на сегодня набран · бонус задачи ×${x.doneLeft}`];
     });
@@ -443,6 +466,8 @@
       ? (st.nextCombo ? `следующее дело от 15 мин: +${st.nextCombo} монет (осталось ${st.comboLeft})` : `начнётся со второго дела от 15 мин`)
       : 'максимум на сегодня набран']);
     items.push(['crit', 'Криты', st.critsLeft ? `доступно ещё ${st.critsLeft} · шанс у дела от 15 мин` : 'на сегодня все']);
+    items.push(['timer', 'Записи за вчера', `осталось ${st.lateLeft}: третья и далее не дают бонуса задачи и комбо`]);
+    if (state.customCategories.length) items.push(['target', 'Свои категории', `ещё ${st.customMinutesLeft} мин в общем пуле дня`]);
     items.push(['skull', 'Босс дня', s.dailyBoss.defeated ? 'побеждён' : `осталось ${fmt(s.dailyBoss.hp - s.dailyBoss.damage)} XP`]);
     $('day-status').replaceChildren(...items.map(([i, label, text]) => el('li', {}, el('b', {}, ico(i), ' ' + label), el('small', { textContent: text }))));
   }
@@ -482,7 +507,7 @@
     } else if (onboardStep === 1) {
       const text = el('input', { maxLength: 200, placeholder: 'Например: 30 минут на курс по JavaScript' });
       text.setAttribute('aria-label', 'Первая задача');
-      const cat = el('select', {}, ...Object.entries(G.CATS).map(([id, c]) => el('option', { value: id, textContent: c.label })));
+      const cat = el('select', {}, ...activeCats().map(([id, c]) => el('option', { value: id, textContent: c.label })));
       cat.setAttribute('aria-label', 'Категория');
       box.replaceChildren(steps, el('h2', {}, ico('tasks'), ' Шаг 2 из 3 · первая задача'),
         el('p', { className: 'muted', textContent: 'Выбери одно маленькое дело на сегодня. Чем проще, тем легче начать.' }),
@@ -497,7 +522,7 @@
     } else {
       box.replaceChildren(steps, el('h2', {}, ico('timer'), ' Шаг 3 из 3 · начни прямо сейчас'),
         el('p', { className: 'muted', textContent: `Запусти таймер и займись делом. Когда остановишь, минуты сами подставятся в форму, а ${petInfo(state.pet).name.toLowerCase()} проснётся.` }),
-        el('div', { className: 'row-buttons' }, button(`Старт · ${G.CATS[category].label}`, () => {
+        el('div', { className: 'row-buttons' }, button(`Старт · ${cats()[category].label}`, () => {
           if (!state.timer) toggleTimer();
           finishOnboarding('Таймер идёт. Удачи!');
         }, 'primary'), button('Начну позже', () => finishOnboarding(), 'ghost')));
@@ -505,11 +530,14 @@
   }
 
   function renderTimer() {
+    if (state.timer && (!cats()[state.timer.category] || archived(state.timer.category))) {
+      state.timer = null; save(); // категория исчезла или в архиве
+    }
     const t = state.timer;
     const sec = t ? Math.max(0, Math.floor((Date.now() - t.start) / 1000)) : 0;
     const p = (n) => String(n).padStart(2, '0');
     $('timer-view').textContent = `${sec >= 3600 ? p(Math.floor(sec / 3600)) + ':' : ''}${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`;
-    $('timer-btn').textContent = t ? `Стоп · ${G.CATS[t.category].label}` : `Старт · ${G.CATS[category].label}`;
+    $('timer-btn').textContent = t ? `Стоп · ${cats()[t.category].label}` : `Старт · ${cats()[category].label}`;
     $('timer-cancel').hidden = !t;
   }
 
@@ -518,12 +546,13 @@
     const s = summary();
     shownDay = today();
     renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderStudio(s);
-    renderPets(s); renderAwards(s); renderSettings(); renderTimer();
+    renderPets(s); renderAwards(s); renderSettings(); renderTimer(); renderCatPickers(); renderCatEditor();
     renderBackup(); renderStatus(s); renderOnboarding();
     renderRules();
   }
 
   function selectCat(id) {
+    if (!cats()[id] || archived(id)) id = 'код';
     category = id;
     for (const input of document.querySelectorAll('#cats input')) input.checked = input.value === id;
     renderTimer();
@@ -541,15 +570,93 @@
     window.scrollTo(0, 0);
   }
 
-  for (const [id, c] of Object.entries(G.CATS)) {
-    const input = el('input', { type: 'radio', name: 'cat', value: id, checked: id === category, onchange: () => selectCat(id) });
-    $('cats').append(el('label', {}, input, el('span', {}, ico(c.icon), ' ' + c.label)));
-    $('task-cat').append(el('option', { value: id, textContent: c.label }));
+  // Выбор категории в форме и в задачах: архивные скрыты. Пересобираем только при изменении набора.
+  let pickerSig = '';
+  function renderCatPickers() {
+    const list = activeCats();
+    const sig = list.map(([id, c]) => id + c.label + c.icon).join('|');
+    if (sig === pickerSig) return;
+    pickerSig = sig;
+    if (!list.some(([id]) => id === category)) category = 'код';
+    const keep = $('task-cat').value;
+    $('cats').replaceChildren(...list.map(([id, c]) => {
+      const input = el('input', { type: 'radio', name: 'cat', value: id, checked: id === category, onchange: () => selectCat(id) });
+      return el('label', {}, input, el('span', {}, ico(c.icon), ' ' + c.label));
+    }));
+    $('task-cat').replaceChildren(...list.map(([id, c]) => el('option', { value: id, textContent: c.label })));
+    if (list.some(([id]) => id === keep)) $('task-cat').value = keep;
   }
+
+  // Редактор своих категорий. Вес, лимит и квест после создания не меняются (правило §A).
+  let newColor = 'ruby', newIcon = G.CUSTOM_ICONS[0];
+  function renderCatEditor() {
+    const used = (id) => state.log.some((e) => e.category === id);
+    const list = state.customCategories;
+    $('cat-list').replaceChildren(...(list.length ? list.map((c) => el('li', { className: 'row' },
+      el('span', {}, el('b', {}, ico(c.icon), ' ' + c.name + (c.archived ? ' (архив)' : '')),
+        el('small', { textContent: ` вес ${c.weight} · лимит ${c.dailyLimit} мин · квест ${c.questMinutes} мин` })),
+      el('span', { className: 'actions' },
+        button('Изменить', () => {
+          const name = prompt('Название (до 24 символов)', c.name)?.trim();
+          if (!name) return;
+          c.name = name.slice(0, 24);
+          save(); render();
+        }, 'ghost'),
+        c.archived ? button('Вернуть', () => { delete c.archived; save(); render(); }, 'ghost') : null,
+        used(c.id)
+          ? (c.archived ? null : button('В архив', () => {
+            if (!confirm(`Убрать «${c.name}» в архив? Опыт останется, категория скроется из формы.`)) return;
+            c.archived = true; if (category === c.id) category = 'код';
+            const hadTimer = state.timer?.category === c.id;
+            if (hadTimer) state.timer = null;
+            save(); render();
+            if (hadTimer) toast('Таймер сброшен: категория архивирована');
+          }, 'ghost'))
+          : button('Удалить', () => {
+            if (!confirm(`Удалить категорию «${c.name}»?`)) return;
+            state.customCategories = list.filter((x) => x.id !== c.id);
+            state.tasks = state.tasks.filter((t) => t.category !== c.id);
+            if (category === c.id) category = 'код';
+            if (state.timer?.category === c.id) state.timer = null;
+            save(); render();
+          }, 'ghost')))) : [empty('Своих категорий пока нет.')]));
+    $('cat-form').hidden = list.length >= G.CUSTOM_MAX;
+    $('cat-colors').replaceChildren(...Object.entries(G.CUSTOM_COLORS).map(([key, hex]) => {
+      const b = pressed(button('', () => { newColor = key; renderCatEditor(); }, 'swatch'), newColor === key);
+      b.style.background = hex; b.setAttribute('aria-label', COLOR_NAMES[key] || key);
+      return b;
+    }));
+    $('cat-icons').replaceChildren(...G.CUSTOM_ICONS.map((name) => {
+      const b = pressed(button('', () => { newIcon = name; renderCatEditor(); }), newIcon === name);
+      b.prepend(ico(name)); b.setAttribute('aria-label', name);
+      return b;
+    }));
+  }
+  $('cat-weight').oninput = () => { $('cat-weight-out').textContent = Number($('cat-weight').value).toFixed(1); };
+  $('cat-form').onsubmit = (event) => {
+    event.preventDefault();
+    const name = $('cat-name').value.trim().slice(0, 24);
+    const weight = Math.round(Number($('cat-weight').value) * 10) / 10, dailyLimit = Number($('cat-limit').value), questMinutes = Number($('cat-quest').value);
+    const err = $('cat-error');
+    const id = G.nextCustomId(state.customCategories, state.customSeq);
+    err.textContent = '';
+    if (!id) return void (err.textContent = `Не больше ${G.CUSTOM_MAX} категорий`);
+    if (!name) return void (err.textContent = 'Введи название');
+    if (!(weight >= 0.5 && weight <= 1.5)) return void (err.textContent = 'Вес: от 0.5 до 1.5');
+    if (!Number.isInteger(dailyLimit) || dailyLimit < 30 || dailyLimit > 240) return void (err.textContent = 'Лимит: целое от 30 до 240 минут');
+    if (!Number.isInteger(questMinutes) || questMinutes < 10 || questMinutes > 60) return void (err.textContent = 'Квест: целое от 10 до 60 минут');
+    state.customCategories.push({ id, name, weight, dailyLimit, questMinutes, colorKey: newColor, icon: newIcon });
+    state.customSeq = Math.max(state.customSeq || 0, +id.slice(1));
+    $('cat-form').reset(); $('cat-weight-out').textContent = '1.0';
+    save(); render();
+    toast(G.TEXTS.categoryAdded);
+  };
   // Правила перерисовываются в render(): лимиты зависят от даты (с релиза 3.0 у спорта 90 минут).
   function renderRules() {
   $('rules').replaceChildren(...[
-    ...Object.values(G.CATS).map((c) => `${c.label}: ${c.rate} XP за минуту, до ${G.limitFor ? G.limitFor(Object.keys(G.CATS).find((k) => G.CATS[k] === c), today()) : c.limit} мин в день → ${c.stat}`),
+    ...activeCats().map(([id, c]) => `${c.label}: ${c.rate} XP за минуту, до ${G.limitFor(id, today(), cats())} мин в день → ${c.stat}`),
+    `Свои категории: не больше ${G.CUSTOM_DAY_LIMIT} минут, ${G.CUSTOM_DONE_LIMIT} бонусов задач и ${G.CUSTOM_QUEST_MAX} квестов в день на все вместе.`,
+    `Записи «за вчера»: бонус задачи и комбо только у первых ${G.LATE_MAX} в день.`,
     `Законченная задача: +${G.DONE_XP} XP, до ${G.DONE_LIMIT} в день на категорию`,
     'Бонус питомца действует на записи, сделанные с ним. Смена питомца не меняет уже заработанное.',
     `Комбо: каждое следующее дело от 15 минут за день даёт 2, 4, 6, 8 монет, не больше ${G.COMBO_DAY_MAX} в день.`,
@@ -558,7 +665,6 @@
     'Пропуски не отнимают опыт. Записать можно только сегодня и вчера.',
     'Серия считает активные дни. Один день отдыха её не обрывает, а заморозка спасает от двух пропусков подряд.',
     'Игра верит тебе на слово. Честность — это правило, без которого персонаж ничего не значит.',
-    'Стили героя: «Adventurer» Лизы Вишофски (CC BY 4.0) и «Open Peeps» Пабло Стэнли (CC0) в версиях DiceBear (код MIT); 3D-герои — KayKit Adventurers, Kay Lousberg (CC0).',
   ].map((text) => el('li', { textContent: text })));
   }
 
@@ -571,7 +677,7 @@
     try {
       addEntry({
         category, minutes: $('minutes').value, note: $('note').value, done: $('done').checked,
-        date: $('yesterday').checked ? G.shiftDay(today(), -1) : today(),
+        date: $('yesterday').checked ? G.shiftDay(today(), -1) : today(), late: $('yesterday').checked,
       });
     } catch (err) {
       $('form-error').textContent = err.message;
@@ -597,13 +703,21 @@
     save(); render();
   };
 
+  function dropTimer(msg) {
+    state.timer = null;
+    save(); renderTimer();
+    if (msg) toast(msg);
+  }
+
   function toggleTimer() {
     if (!state.timer) {
       state.timer = { category, start: Date.now() };
     } else {
+      const tc = state.timer.category;
+      if (!cats()[tc] || archived(tc)) return dropTimer('Таймер сброшен: категория архивирована');
       const minutes = Math.floor((Date.now() - state.timer.start) / 60000);
       if (minutes < 1) return toast('Прошло меньше минуты');
-      selectCat(state.timer.category);
+      selectCat(tc);
       $('minutes').value = Math.min(minutes, G.MAX_MIN);
       state.timer = null;
       toast('Минуты подставлены в форму. Нажми «Получить опыт».');
@@ -618,17 +732,14 @@
   const PET_SAYS = {
     kitten: 'Мур-мур! Монитор подмигнул', cyberowl: 'Уху! Сканирую твою продуктивность…', firefox: 'Сальто с искрами!',
     robodog: 'Гав-бип! Принёс монетку', focusdragon: 'Фух! Мини-пламя для фокуса', axolotl: 'Волна звёзд!',
+    robot: 'Бип-буп! Считаю твои минуты',
   };
   function petTap(target) {
-    const slot = target.closest('.pet-slot');
-    if (!slot) return;
-    const g = slot.querySelector('.pet');
-    if (g) {
-      g.classList.remove('pet-tap'); void g.getBoundingClientRect(); g.classList.add('pet-tap');
-      setTimeout(() => g.classList.remove('pet-tap'), 1100);   // реакция один раз, потом снова анимация состояния
-    }
-    sfx(`pet:${state.pet}`, 15);
-    toast(Object.keys(summary().today).length ? PET_SAYS[state.pet] : 'Спит… Сделай первое дело, и питомец проснётся');
+    if (!target.closest('.pet-slot')) return;
+    sfx('pet', 15);
+    setMood('tap', 1100);   // Pets.render(id, 'tap'), потом снова состояние дня
+    render();
+    toast(Object.keys(summary().today).length ? (PET_SAYS[state.pet] || 'Мяу!') : 'Спит… Сделай первое дело, и питомец проснётся');
   }
   for (const id of ['avatar', 'studio-avatar']) {
     $(id).onclick = (e) => petTap(e.target);
@@ -640,18 +751,13 @@
     };
   }
 
-  $('new-face').onclick = () => setLook({ seed: Math.floor(Math.random() * (G.MAX_SEED + 1)) });
   $('random-hero').onclick = () => {
-    const style = pick(G.LOOK.style).id;
     setLook({
-      style, cls: pick(G.LOOK.cls).id, figure: pick(G.LOOK.figure)[0], hairStyle: pick(G.LOOK.hairStyle)[0],
+      cls: pick(G.LOOK.cls).id, figure: pick(G.LOOK.figure)[0], hairStyle: pick(G.LOOK.hairStyle)[0],
       outfit: pick(G.LOOK.outfit)[0], hair: pick(G.LOOK.hair)[0], skin: pick(G.LOOK.skin)[0],
-      seed: Math.floor(Math.random() * (G.MAX_SEED + 1)),
     });
     celebrate(16, '#a78bfa');
   };
-  // Модуль со стилями DiceBear загрузился: перерисовываем героя.
-  window.addEventListener('heads-ready', () => render());
 
   $('rename').onclick = () => {
     const name = prompt('Имя героя', state.name)?.trim();

@@ -5,7 +5,7 @@
   const CATS = {
     'код':   { stat: 'Мастерство', icon: 'code', label: 'Код',   rate: 1.5, limit: 240, quest: 30 },
     'учеба': { stat: 'Знания',     icon: 'book', label: 'Учёба', rate: 1.0, limit: 120, quest: 30 },
-    'спорт': { stat: 'Тело',       icon: 'muscle', label: 'Спорт', rate: 1.0, limit: 90,  quest: 20 },
+    'спорт': { stat: 'Тело',       icon: 'muscle', label: 'Спорт', rate: 1.0, limit: 90,  quest: 25 },
   };
   const DONE_XP = 20, DONE_LIMIT = 3, DONE_MIN = 15, MAX_MIN = 480;
   const QUEST_COINS = 10, BOSS_COINS = 100, BOSS_HP = 800, AWARD_COINS = 50;
@@ -20,12 +20,23 @@
   const V3_FROM = '2026-12-04';
   const THEME_EPOCH = '2026-11-30'; // понедельник недели релиза = weekStart(V3_FROM)
   const LEGACY_LIMIT = { 'спорт': 60 };
+  const LEGACY_QUEST = { 'спорт': 20 }; // иначе прошлые дни потеряли бы монеты за квест
+  const CUSTOM_MAX = 6, CUSTOM_DAY_LIMIT = 120, CUSTOM_DONE_LIMIT = 3, CUSTOM_QUEST_MAX = 2, LATE_MAX = 2;
+  const CUSTOM_COLORS = { ruby: '#e5484d', amber: '#f5a524', mint: '#30a46c', sky: '#4cc9ff', violet: '#8e4ec6', rose: '#ff5c8a' };
+  const CUSTOM_ICONS = ['pencil', 'target', 'chart', 'rocket', 'sun', 'gem', 'star', 'bolt', 'sprout', 'mountain'];
+  const CUSTOM_ID = /^c[1-9]\d?$/;
+  // Тексты интерфейса (выводить только через textContent).
+  const TEXTS = {
+    welcomeBack: 'С возвращением! Прогресс бережно сохранён, штрафов нет. Сегодня хватит 15 минут в любой категории, чтобы спокойно войти в ритм.',
+    categoryAdded: 'Новая категория добавлена — она участвует в дневных лимитах, квестах и прокачке героя.',
+    repeatNote: 'Похожая запись уже учтена сегодня — повторный бонус задачи не начисляется, чтобы прогресс оставался честным.',
+  };
   const EXPEDITION_COST = 60, THEME_BONUS = 0.10;
   const BOSS_THEMES = [
-    { cat: 'спорт', name: 'Каменный голем' },
-    { cat: 'код',   name: 'Баг-гидра' },
-    { cat: 'учеба', name: 'Сфинкс' },
-    { cat: null,    name: 'Хаос-страж' },
+    { id: 'C-01', cat: 'спорт', cond: null,     name: 'Сборщик' },
+    { id: 'R-07', cat: 'код',   cond: null,     name: 'Хроно-Дрон' },
+    { id: 'M-99', cat: 'учеба', cond: null,     name: 'Архитектор' },
+    { id: 'X-00', cat: null,    cond: 'rhythm', name: 'Ядро Ритма' },
   ];
   const CHAPTER_NAMES = ['Холодный старт', 'Лабиринт сложности', 'Сверхновая'];
   const EXPEDITION_FINDS = [
@@ -52,6 +63,7 @@
     { id: 'firefox',     name: 'Огненный лис',       icon: 'fox', price: 250,  bonus: { xp: { 'спорт': 0.15 } }, text: '+15% XP к «Спорт»' },
     { id: 'robodog',     name: 'Робо-пёс',           icon: 'dog', price: 400,  bonus: { questCoins: 0.20 },      text: '+20% монет за квесты дня' },
     { id: 'focusdragon', name: 'Дракончик фокуса',   icon: 'dragon', price: 650,  bonus: { bossDamage: 0.15, crit: 0.10 }, text: '+15% урона по боссам, +10% к шансу крита' },
+    { id: 'robot',       name: 'Робо-компаньон',     icon: 'robot', price: 300, bonus: { xpCustom: 0.10 },     text: '+10% XP к своим категориям' },
     { id: 'axolotl',     name: 'Звёздный аксолотль', icon: 'axolotl', price: 1000, unlockStreak: AXOLOTL_STREAK, bonus: { xpAll: 0.10, freezes: 1 }, text: '+10% XP ко всему, +1 заморозка серии в неделю' },
   ];
   const PERKS = [
@@ -66,13 +78,7 @@
 
   // Облик бесплатный и не влияет на опыт: опыт дают только реальные минуты.
   const LOOK = {
-    style: [
-      { id: 'pixel', name: 'Пиксели' },
-      { id: 'classic', name: 'Классика' },
-      { id: 'peeps', name: 'Open Peeps' },
-      { id: 'adventurer', name: 'Adventurer' },
-      { id: '3d', name: '3D' },
-    ],
+    style: [{ id: 'pixel', name: 'Пиксели' }],
     cls: [
       { id: 'coder', name: 'Кодер', icon: 'code', color: '#ff5c8a' },
       { id: 'scholar', name: 'Учёный', icon: 'book', color: '#4cc9ff' },
@@ -87,8 +93,7 @@
     figure: [['standard', 'Стандартная'], ['slim', 'Стройная'], ['broad', 'Крепкая']],
     hairStyle: [['short', 'Короткие'], ['long', 'Длинные'], ['bun', 'Пучок'], ['spiky', 'Ёжик']],
   };
-  const MAX_SEED = 9999;
-  const defaultLook = () => ({ style: 'pixel', seed: 0, cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
+  const defaultLook = () => ({ style: 'pixel', cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0], figure: 'standard', hairStyle: 'short' });
 
   const normalize = (c) => String(c).toLowerCase().replace(/ё/g, 'е');
 
@@ -121,24 +126,48 @@
     return found[1];
   }
 
+  // Правила 3.0 (дедуп заметок, late cap, крит по `${date}|${n}`): с V3_FROM для всех,
+  // для своих категорий — всегда (они новые, старых записей в них нет, кроме подобранных вручную).
+  const rules3 = (e, map) => e.date >= V3_FROM || !!map[e.category]?.custom;
   // { день: { категория: { minutes, done } } }
-  function byDay(log) {
-    const days = {}, seen = new Set();
+  function byDay(log, map = CATS) {
+    const days = {}, seen = new Set(), lateN = {}, customN = {};
     for (const e of log) {
-      if (!CATS[e.category]) continue;
+      if (!map[e.category]) continue;
       const day = (days[e.date] ||= {});
       const c = (day[e.category] ||= { minutes: 0, done: 0 });
       c.minutes += e.minutes;
+      // те же правила, что в summary: late cap, дедуп заметок, общий пул задач своих категорий
+      const custom = !!map[e.category].custom, v3 = rules3(e, map);
+      if (v3 && e.late === true && e.minutes >= DONE_MIN && (lateN[e.date] = (lateN[e.date] || 0) + 1) > LATE_MAX) continue;
       if (!e.done || e.minutes < DONE_MIN) continue;
-      // С 3.0 повтор заметки за день не считается новой задачей (как в summary).
       const key = `${e.date}|${e.category}|${noteKey(e.note || '')}`;
-      if (e.date >= V3_FROM && seen.has(key)) continue;
+      if (v3 && seen.has(key)) continue;
       seen.add(key);
+      if (custom && (customN[e.date] || 0) >= CUSTOM_DONE_LIMIT) continue;
+      if (custom) customN[e.date] = (customN[e.date] || 0) + 1;
       c.done++;
     }
     return days;
   }
-  const limitFor = (cat, date) => (date < V3_FROM && LEGACY_LIMIT[cat]) || CATS[cat].limit;
+  const limitFor = (cat, date, map = CATS) => (date < V3_FROM && LEGACY_LIMIT[cat]) || map[cat].limit;
+  const questFor = (cat, date, map = CATS) => (date < V3_FROM && LEGACY_QUEST[cat]) || map[cat].quest;
+  function catalog(custom = []) {
+    const map = { ...CATS };
+    for (const c of custom) {
+      map[c.id] = { stat: c.name, label: c.name, icon: c.icon, color: CUSTOM_COLORS[c.colorKey], rate: c.weight,
+        limit: c.dailyLimit, quest: c.questMinutes, custom: true };
+    }
+    return map;
+  }
+  // seq = state.customSeq: наибольший когда-либо выданный номер, чтобы id не переиспользовались после удаления.
+  // Вызывающий обязан сохранить state.customSeq = номер выданного id.
+  const nextCustomId = (custom, seq = 0) => custom.length >= CUSTOM_MAX ? null
+    : `c${Math.max(seq, 0, ...custom.map((c) => +c.id.slice(1))) + 1}`;
+  // Фазы робо-босса: только визуал.
+  const bossPhase = (damage, hp) => damage >= hp ? 'down' : damage < hp / 3 ? 1 : damage < hp * 2 / 3 ? 2 : 3;
+  const bossCaption = (t, map = CATS) => `Робо-босс недели: ${t.id} ${t.name} — цель ${BOSS_HP} XP; мягкий бонус +${Math.round(THEME_BONUS * 100)}% урона `
+    + (t.cat ? `в категории «${map[t.cat].label}».` : 'за записи в день после активного дня.');
   const noteKey = (note) => normalize(note).replace(/\s+/g, ' ').trim();
   const dayDiff = (a, b) => {
     const t = (k) => Date.UTC(...k.split('-').map((v, i) => (i === 1 ? v - 1 : +v)));
@@ -154,13 +183,13 @@
     const num = Math.floor(w / 4) + 1;
     return { num, week: w % 4 + 1, name: CHAPTER_NAMES[(num - 1) % CHAPTER_NAMES.length] };
   }
-  const expeditionFind = (x) => EXPEDITION_FINDS[fnv1a32(`${x.date}|${x.pet}`) % EXPEDITION_FINDS.length];
+  const expeditionFind = (x) => EXPEDITION_FINDS[fnv1a32(`${x.date}|${x.petId ?? x.pet}`) % EXPEDITION_FINDS.length];
 
-  function dayXp(cats, date = V3_FROM) {
+  function dayXp(cats, date = V3_FROM, map = CATS) {
     const xp = {};
     for (const [id, c] of Object.entries(cats)) {
-      const r = CATS[id];
-      xp[id] = Math.min(c.minutes, limitFor(id, date)) * r.rate + Math.min(c.done, DONE_LIMIT) * DONE_XP;
+      const r = map[id];
+      xp[id] = Math.min(c.minutes, limitFor(id, date, map)) * r.rate + Math.min(c.done, DONE_LIMIT) * DONE_XP;
     }
     return xp;
   }
@@ -202,13 +231,13 @@
 
   // Подсказка котёнка: без вины и угроз, с ближайшей маленькой целью и напоминанием об отдыхе.
   const TIRED_MIN = 360;
-  function coach(s, log, today) {
+  function coach(s, log, today, map = CATS) {
     const done = Object.entries(s.today);
     if (!log.length) return 'Мяу! Начни с малого: даже 10 минут уже шаг.';
     if (!done.length) {
       const last = log.map((e) => e.date).sort().pop();
       if (last <= shiftDay(today, -7)) {
-        return `С возвращением! Тебя не было ${dayDiff(last, today)} дн. Прогресс бережно сохранён, штрафов нет. Сегодня хватит 15 минут в любой категории.`;
+        return `Тебя не было ${dayDiff(last, today)} дн. ${TEXTS.welcomeBack}`;
       }
       const recent = [1, 2].some((n) => s.dayTotals[shiftDay(today, -n)] !== undefined);
       if (!recent) return 'С возвращением! Весь опыт на месте. Начнём с маленького шага?';
@@ -219,9 +248,9 @@
       return 'Сегодня сделано очень много. Отдых и сон тоже часть роста.';
     }
     const near = Object.entries(s.stats).filter(([, v]) => v.left <= 40).sort((x, y) => x[1].left - y[1].left)[0];
-    if (near) return `До нового уровня «${CATS[near[0]].stat}» всего ${Math.ceil(near[1].left)} XP!`;
-    const open = Object.entries(CATS)
-      .map(([id, c]) => ({ label: c.label, left: c.quest - (s.today[id]?.minutes || 0) }))
+    if (near) return `До нового уровня «${map[near[0]].stat}» всего ${Math.ceil(near[1].left)} XP!`;
+    const open = Object.entries(map)
+      .map(([id, c]) => ({ label: c.label, left: questFor(id, today, map) - (s.today[id]?.minutes || 0) }))
       .filter((q) => q.left > 0).sort((x, y) => x.left - y.left)[0];
     if (!open) return 'Все квесты дня закрыты. Ты молодец, теперь можно отдохнуть!';
     return `Отличный шаг! Если захочешь ещё: квест «${open.label}», осталось ${open.left} мин.`;
@@ -231,40 +260,55 @@
   function summary(log, today, extra = {}) {
     const perks = (extra.perks || []).filter((p) => PERK_BY[p.id]);
     const owned = extra.owned || [], ownedAt = extra.ownedAt || {};
-    const days = byDay(log);
-    const xp = Object.fromEntries(Object.keys(CATS).map((id) => [id, 0]));
+    const map = extra.cats ?? CATS;
+    const days = byDay(log, map);
+    const xp = Object.fromEntries(Object.keys(map).map((id) => [id, 0]));
     const dayTotals = {}, weekDmg = {};
     let doneCount = 0, fullDays = 0, questCoins = 0, comboCoins = 0, bossDayCoins = 0;
     let critTotal = 0, critCoins = 0, critToday = 0, comboToday = 0, comboCoinsToday = 0, dailyDmg = 0;
 
     const byDate = {};
-    log.forEach((e) => { if (CATS[e.category]) (byDate[e.date] ||= []).push(e); });
+    log.forEach((e) => { if (map[e.category]) (byDate[e.date] ||= []).push(e); });
     for (const [date, list] of Object.entries(byDate)) {
       const active = perks.filter((p) => p.date <= date).map((p) => PERK_BY[p.id].bonus);
       const st = {};
       let n = 0, combo = 0, crits = 0, dmg = 0, total = 0, q = 0;
-      const v3 = date >= V3_FROM, theme = bossTheme(date);
+      const theme = bossTheme(date);
+      // накануне активный день: записей минимум на DONE_MIN минут
+      const rhythm = theme?.cond === 'rhythm' && (byDate[shiftDay(date, -1)] || []).reduce((a, e) => a + e.minutes, 0) >= DONE_MIN;
+      let customUsed = 0, customDone = 0, customQuests = 0, lateN = 0;
       for (const e of list) {
-        const cat = CATS[e.category], c = (st[e.category] ||= { minutes: 0, counted: 0, done: 0, quest: false, notes: new Set() });
+        const cat = map[e.category], custom = !!cat.custom, v3 = rules3(e, map);
+        const c = (st[e.category] ||= { minutes: 0, counted: 0, done: 0, quest: false, notes: new Set() });
+        // третья и дальше запись «за вчера»: минуты идут, бонуса задачи, комбо и крита нет
+        const over = v3 && e.late === true && e.minutes >= DONE_MIN && ++lateN > LATE_MAX;
         const pet = PET_BY[e.pet]?.bonus || {};
         const sumB = (k) => (pet[k] || 0) + active.reduce((a, b) => a + (b[k] || 0), 0);
-        const counted = Math.min(e.minutes, limitFor(e.category, date) - c.counted);
+        let room = limitFor(e.category, date, map) - c.counted;
+        if (custom) room = Math.min(room, CUSTOM_DAY_LIMIT - customUsed);
+        const counted = Math.max(0, Math.min(e.minutes, room));
         c.counted += counted;
+        if (custom) customUsed += counted;
         let base = counted * cat.rate;
-        if (e.done && e.minutes >= DONE_MIN) {
+        if (!over && e.done && e.minutes >= DONE_MIN) {
           const key = noteKey(e.note ?? ''), fresh = !v3 || !c.notes.has(key);
           c.notes.add(key);
-          if (fresh) { if (c.done < DONE_LIMIT) base += DONE_XP; c.done++; }
+          if (fresh && (!custom || customDone < CUSTOM_DONE_LIMIT)) {
+            if (c.done < DONE_LIMIT) base += DONE_XP;
+            c.done++;
+            if (custom) customDone++;
+          }
         }
-        const x = base * (1 + (pet.xp?.[e.category] || 0) + sumB('xpAll'));
+        const x = base * (1 + (pet.xp?.[e.category] || 0) + (custom ? pet.xpCustom || 0 : 0) + sumB('xpAll'));
         xp[e.category] += x; total += x;
-        dmg += x * (1 + sumB('bossDamage') + (theme && theme.cat === e.category ? THEME_BONUS : 0));
+        dmg += x * (1 + sumB('bossDamage') + (theme && (theme.cat === e.category || rhythm) ? THEME_BONUS : 0));
         c.minutes += e.minutes;
-        if (!c.quest && c.minutes >= cat.quest) { // монеты берутся по записи, закрывшей квест
-          c.quest = true; q++;
-          questCoins += Math.round(QUEST_COINS * (1 + sumB('questCoins')));
+        if (!c.quest && c.minutes >= questFor(e.category, date, map)) { // монеты берутся по записи, закрывшей квест
+          c.quest = true;
+          if (!custom) q++;
+          if (!custom || customQuests++ < CUSTOM_QUEST_MAX) questCoins += Math.round(QUEST_COINS * (1 + sumB('questCoins')));
         }
-        if (e.minutes >= DONE_MIN) {
+        if (e.minutes >= DONE_MIN && !over) {
           n++;
           combo += Math.min(n - 1, COMBO_MAX_STEP) * COMBO_STEP;
           const roll = fnv1a32(v3 ? `${date}|${n}` : `${e.date}|${e.category}|${e.minutes}|${e.note ?? ''}|${n}`) / 2 ** 32;
@@ -282,7 +326,8 @@
       if (date === today) { comboToday = n; comboCoinsToday = combo; critToday = crits; dailyDmg = dmg; }
     }
     const stats = Object.fromEntries(Object.entries(xp).map(([id, v]) => [id, { xp: v, ...levelInfo(v) }]));
-    const levels = Object.values(stats).reduce((s, v) => s + v.level, 0);
+    // новая своя категория не даёт уровней бесплатно: считается только рост сверх первого
+    const levels = Object.entries(stats).reduce((s, [id, v]) => s + (map[id].custom ? v.level - 1 : v.level), 0);
 
     // Аксолотль открывается серией 14 (без заморозок) и тогда бесплатен; его заморозки действуют после этой даты.
     const plain = streakCalc(Object.keys(days), today);
@@ -322,7 +367,7 @@
       crits: { total: critTotal, today: critToday, coins: critCoins },
       comboCoins,
       dailyBoss: { hp: DAILY_BOSS_HP, damage: Math.min(dailyDmg, DAILY_BOSS_HP), defeated: dailyDmg >= DAILY_BOSS_HP },
-      boss: { hp: BOSS_HP, damage: Math.min(weekToday, BOSS_HP), defeated: weekToday >= BOSS_HP },
+      boss: { hp: BOSS_HP, damage: Math.min(weekToday, BOSS_HP), defeated: weekToday >= BOSS_HP, phase: bossPhase(weekToday, BOSS_HP) },
       perkPoints: { total, used: perks.length, free: Math.max(0, total - perks.length) },
       freezesUsed: sc.used,
       petsUnlocked,
@@ -331,12 +376,12 @@
 
   const coins = (s, owned, expeditions = []) =>
     Math.max(0, s.coinsEarned - [...SHOP, ...PETS].filter((i) => owned.includes(i.id)).reduce((a, i) => a + i.price, 0)
-      - expeditions.length * EXPEDITION_COST);
+      - expeditions.reduce((a, x) => a + ((x && x.cost) || EXPEDITION_COST), 0));
 
   // Проверка новой записи. Возвращает запись или бросает Error с понятным текстом.
-  function makeEntry({ category, minutes, note = '', done = false, date, pet }) {
+  function makeEntry({ category, minutes, note = '', done = false, date, pet, late }, map = CATS) {
     const cat = normalize(category);
-    if (!CATS[cat]) throw new Error('Неизвестная категория');
+    if (!map[cat]) throw new Error('Неизвестная категория');
     const m = Number(minutes);
     if (!Number.isInteger(m) || m < 1 || m > MAX_MIN) throw new Error(`Минуты: целое число от 1 до ${MAX_MIN}`);
     const text = String(note).trim().slice(0, 200);
@@ -348,6 +393,7 @@
     }
     const entry = { date, category: cat, minutes: m, note: text, done: !!done };
     if (PET_BY[pet]) entry.pet = pet;
+    if (late === true) entry.late = true;
     return entry;
   }
 
@@ -355,7 +401,8 @@
   const emptyState = () => ({
     log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook(),
     pet: 'kitten', ownedAt: {}, perks: [], settings: { sound: true, vibrate: true, theme: 'dark' },
-    lastBackup: null, onboarded: false, expeditions: [],
+    lastBackup: null, onboarded: false, expeditions: [], customCategories: [], customSeq: 0,
+    uiPrefs: { highContrast: false, calmMotion: false },
   });
   const BACKUP_EVERY = 14;   // дней между напоминаниями о резервной копии
 
@@ -366,15 +413,27 @@
   }
 
   // Что ещё можно получить сегодня: остатки лимитов, бонусов задач, критов и комбо.
-  function dayStatus(s, today, log) {
-    const cats = Object.fromEntries(Object.entries(CATS).map(([id, c]) => {
+  function dayStatus(s, today, log, map = CATS) {
+    const cats = Object.fromEntries(Object.entries(map).map(([id, c]) => {
       const t = s.today[id] || { minutes: 0, done: 0 };
-      return [id, { minutesLeft: Math.max(0, limitFor(id, today) - t.minutes), doneLeft: Math.max(0, DONE_LIMIT - t.done) }];
+      return [id, { minutesLeft: Math.max(0, limitFor(id, today, map) - t.minutes), doneLeft: Math.max(0, DONE_LIMIT - t.done) }];
     }));
+    // общий пул бонусов задач своих категорий (s.today[id].done уже без дублей и сверх пула)
+    const customDoneUsed = Object.entries(map).reduce((a, [id, c]) => a + (c.custom ? s.today[id]?.done || 0 : 0), 0);
+    for (const [id, c] of Object.entries(map)) {
+      if (c.custom) cats[id].doneLeft = Math.min(cats[id].doneLeft, Math.max(0, CUSTOM_DONE_LIMIT - customDoneUsed));
+    }
+    const customUsed = Object.entries(map).reduce((a, [id, c]) => a + (c.custom ? Math.min(s.today[id]?.minutes || 0, c.limit) : 0), 0);
+    // «за вчера» записывают именно во вчерашний день, поэтому остаток считаем по нему
+    const lateDay = shiftDay(today, -1);
+    const lateUsed = log.filter((e) => e.date === lateDay && e.late === true && e.minutes >= DONE_MIN).length;
     const n = log.filter((e) => e.date === today && e.minutes >= DONE_MIN).length;
     const nextCombo = s.combo.coinsToday >= COMBO_DAY_MAX ? 0
       : Math.min(Math.min(n, COMBO_MAX_STEP) * COMBO_STEP, COMBO_DAY_MAX - s.combo.coinsToday);
-    return { cats, critsLeft: Math.max(0, CRIT_DAY_MAX - s.crits.today), nextCombo, comboLeft: Math.max(0, COMBO_DAY_MAX - s.combo.coinsToday) };
+    return {
+      cats, critsLeft: Math.max(0, CRIT_DAY_MAX - s.crits.today), nextCombo, comboLeft: Math.max(0, COMBO_DAY_MAX - s.combo.coinsToday),
+      lateLeft: Math.max(0, LATE_MAX - lateUsed), customMinutesLeft: Math.max(0, CUSTOM_DAY_LIMIT - customUsed),
+    };
   }
 
   // Граница доверия: файл резервной копии или localStorage может быть любым.
@@ -382,14 +441,40 @@
     const data = JSON.parse(raw);
     if (!data || !Array.isArray(data.log)) throw new Error('В файле нет списка записей log');
     const state = emptyState();
+    // сначала свои категории: от них зависит, какие записи, задачи и таймер считаются известными
+    const custom = [];
+    for (const c of Array.isArray(data.customCategories) ? data.customCategories : []) {
+      if (custom.length >= CUSTOM_MAX) break;
+      if (!c || typeof c.id !== 'string' || !CUSTOM_ID.test(c.id) || custom.some((x) => x.id === c.id)) continue;
+      const name = typeof c.name === 'string' ? c.name.trim().slice(0, 24) : '';
+      if (!name) continue;
+      const num = (v, lo, hi, def) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : def));
+      custom.push({
+        id: c.id, name, weight: Math.round(num(c.weight, 0.5, 1.5, 1) * 10) / 10,
+        dailyLimit: Math.round(num(c.dailyLimit, 30, 240, 60)), questMinutes: Math.round(num(c.questMinutes, 10, 60, 30)),
+        colorKey: Object.hasOwn(CUSTOM_COLORS, c.colorKey) ? c.colorKey : 'ruby',
+        icon: CUSTOM_ICONS.includes(c.icon) ? c.icon : CUSTOM_ICONS[0], ...(c.archived === true ? { archived: true } : {}),
+      });
+    }
+    // запись со своей категорией, которой нет в списке, не теряем: берём заглушку (запись важнее лимита 6)
+    for (const e of data.log) {
+      const id = e && typeof e.category === 'string' ? normalize(e.category) : '';
+      if (CUSTOM_ID.test(id) && !custom.some((x) => x.id === id)) {
+        custom.push({ id, name: 'Без названия', weight: 0.5, dailyLimit: 30, questMinutes: 30, colorKey: 'ruby', icon: CUSTOM_ICONS[0], archived: true });
+      }
+    }
+    state.customCategories = custom;
+    const seq = Number.isInteger(data.customSeq) && data.customSeq >= 0 ? Math.min(data.customSeq, 1e6) : 0;
+    state.customSeq = Math.max(seq, 0, ...custom.map((c) => +c.id.slice(1)));
+    const map = catalog(custom);
     state.log = data.log.map((e) => {
       // Старые записи Python-версии могли быть с «done» без заметки: сохраняем их без бонуса.
       const done = !!e.done && Number(e.minutes) >= DONE_MIN && !!String(e.note || '').trim();
-      return makeEntry({ ...e, done });
+      return makeEntry({ ...e, done }, map);
     });
     if (Array.isArray(data.tasks)) {
       state.tasks = data.tasks
-        .filter((t) => t && CATS[t.category] && typeof t.text === 'string')
+        .filter((t) => t && map[t.category] && typeof t.text === 'string')
         .map((t) => ({ id: String(t.id), category: t.category, text: t.text.slice(0, 200), when: typeof t.when === 'string' ? t.when.slice(0, 100) : '' }));
     }
     const ids = new Set([...SHOP, ...PETS].map((i) => i.id)); // старые pet-* не входят: монеты возвращаются
@@ -402,7 +487,6 @@
     const look = data.look || {};
     if (LOOK.cls.some((c) => c.id === look.cls)) state.look.cls = look.cls;
     if (LOOK.style.some((s) => s.id === look.style)) state.look.style = look.style;
-    if (Number.isInteger(look.seed) && look.seed >= 0 && look.seed <= MAX_SEED) state.look.seed = look.seed;
     for (const key of ['outfit', 'hair', 'skin']) {
       if (LOOK[key].some(([value]) => value === look[key])) state.look[key] = look[key];
     }
@@ -422,14 +506,20 @@
     if (Array.isArray(data.expeditions)) {
       const dates = new Set();   // одна вылазка в день — это и есть ограничение размера
       for (const x of data.expeditions) {
-        if (x && validDate(x.date) && PET_BY[x.pet] && !dates.has(x.date)) { dates.add(x.date); state.expeditions.push({ date: x.date, pet: x.pet }); }
+        const petId = x && (x.petId ?? x.pet);
+        if (x && validDate(x.date) && PET_BY[petId] && !dates.has(x.date)) {
+          dates.add(x.date);
+          state.expeditions.push({ id: `x-${x.date}`, date: x.date, petId, cost: EXPEDITION_COST, note: typeof x.note === 'string' ? x.note.slice(0, 120) : '' });
+        }
       }
     }
     const set = data.settings || {};
     for (const key of ['sound', 'vibrate']) if (typeof set[key] === 'boolean') state.settings[key] = set[key];
     if (set.theme === 'dark' || set.theme === 'light') state.settings.theme = set.theme;
+    const up = data.uiPrefs || {};
+    for (const key of ['highContrast', 'calmMotion']) if (typeof up[key] === 'boolean') state.uiPrefs[key] = up[key];
     const t = data.timer;
-    if (t && CATS[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start };
+    if (t && map[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start };
     if (validDate(data.lastBackup)) state.lastBackup = data.lastBackup;
     // Старые игроки с записями быстрый старт уже прошли по сути.
     state.onboarded = typeof data.onboarded === 'boolean' ? data.onboarded : state.log.length > 0;
@@ -437,9 +527,10 @@
   }
 
   const api = {
-    CATS, SHOP, PETS, PERKS, LOOK, MAX_SEED, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, BOSS_HP, AWARD_COINS,
+    CATS, SHOP, PETS, PERKS, LOOK, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, BOSS_HP, AWARD_COINS,
     CRIT_BASE, CRIT_COINS, CRIT_DAY_MAX, COMBO_STEP, COMBO_MAX_STEP, COMBO_DAY_MAX, DAILY_BOSS_HP, DAILY_BOSS_COINS, PERK_EVERY,
-    fnv1a32, V3_FROM, THEME_EPOCH, EXPEDITION_COST, limitFor, noteKey, bossTheme, chapter, expeditionFind,
+    fnv1a32, catalog, questFor, bossPhase, bossCaption, nextCustomId, TEXTS, CUSTOM_COLORS, CUSTOM_ICONS,
+    CUSTOM_MAX, CUSTOM_DAY_LIMIT, CUSTOM_DONE_LIMIT, CUSTOM_QUEST_MAX, LATE_MAX, V3_FROM, THEME_EPOCH, EXPEDITION_COST, limitFor, noteKey, bossTheme, chapter, expeditionFind,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     makeEntry, emptyState, parseState, backupDue, dayStatus, BACKUP_EVERY,
   };

@@ -13,16 +13,12 @@
     levelup: [N(523, 0, 0.1, 'triangle'), N(659, 0.1, 0.1, 'triangle'), N(784, 0.2, 0.1, 'triangle'), N(1047, 0.3, 0.28, 'triangle')],
     crit: [N(1319, 0, 0.07, 'square'), N(1760, 0.07, 0.07, 'square'), N(2093, 0.14, 0.2, 'square')],
     boss: [N(196, 0, 0.15, 'sawtooth'), N(262, 0.15, 0.15, 'sawtooth'), N(392, 0.3, 0.15, 'sawtooth'), N(523, 0.45, 0.35, 'sawtooth')],
-    'pet:kitten': [N(700, 0, 0.09), N(950, 0.09, 0.14)],
-    'pet:cyberowl': [N(440, 0, 0.1, 'square'), N(330, 0.12, 0.2, 'square')],
-    'pet:firefox': [N(600, 0, 0.06, 'sawtooth'), N(900, 0.06, 0.08, 'sawtooth'), N(1200, 0.14, 0.12, 'sawtooth')],
-    'pet:robodog': [N(300, 0, 0.07, 'square'), N(300, 0.1, 0.07, 'square'), N(450, 0.2, 0.12, 'square')],
-    'pet:focusdragon': [N(150, 0, 0.12, 'sawtooth'), N(110, 0.12, 0.3, 'sawtooth')],
-    'pet:axolotl': [N(880, 0, 0.1), N(1175, 0.1, 0.1), N(1568, 0.2, 0.2)],
+    pet: [N(700, 0, 0.09, 'triangle'), N(950, 0.09, 0.14, 'triangle')],
   };
 
   function play(name) {
     try {
+      if (typeof name === 'string' && name.startsWith('pet:')) name = 'pet'; // совместимость со старым app.js
       const tune = Object.prototype.hasOwnProperty.call(TUNES, name) ? TUNES[name] : null;
       if (!on.sound || !tune) return;
       if (!ctx) {

@@ -90,6 +90,7 @@
         <div class="card" id="boss-card">
           <h2><span data-icon="skull"></span> Босс дня</h2><div id="daily-boss"></div>
           <h2><span data-icon="boss"></span> Босс недели</h2><div id="boss"></div>
+          <div id="robo-boss" class="robo" hidden><p id="robo-caption"></p><p id="robo-phase" class="robo-phase"></p></div>
         </div>
       </section>
 
@@ -113,13 +114,9 @@
             <p class="muted">Всё бесплатно и сохраняется сразу. Облик не влияет на опыт: его дают только реальные дела.</p>
             <h3>Готовые образы</h3><div id="presets" class="chips"></div>
             <button id="random-hero" type="button"><span data-icon="dice"></span> Случайный герой</button>
-            <h3>Стиль рисовки</h3><div id="styles" class="classes"></div>
-            <button id="new-face" type="button" hidden><span data-icon="refresh"></span> Другое лицо</button>
             <h3>Класс</h3><div id="classes" class="classes"></div>
-            <div id="classic-only">
-              <h3>Фигура</h3><div id="figures" class="classes"></div>
-              <h3>Причёска</h3><div id="hairstyles" class="classes"></div>
-            </div>
+            <h3>Фигура</h3><div id="figures" class="classes"></div>
+            <h3>Причёска</h3><div id="hairstyles" class="classes"></div>
             <h3>Одежда</h3><div id="sw-outfit" class="swatches"></div>
             <h3>Волосы</h3><div id="sw-hair" class="swatches"></div>
             <h3>Кожа</h3><div id="sw-skin" class="swatches"></div>
@@ -154,6 +151,22 @@
           <h2><span data-icon="gear"></span> Настройки</h2>
           <div id="settings"></div>
         </div>
+        <div class="card" id="cat-card">
+          <h2><span data-icon="target"></span> Свои категории</h2>
+          <p class="muted">До 6 штук. Вес, лимит и квест после создания не меняются. Перед первой категорией сделай резервную копию: старые версии игры её не прочитают.</p>
+          <ul id="cat-list"></ul>
+          <form id="cat-form">
+            <label>Название (до 24 символов)<input id="cat-name" maxlength="24" required placeholder="Например: Чтение"></label>
+            <label>Вес опыта: <output id="cat-weight-out">1.0</output> XP за минуту
+              <input id="cat-weight" type="range" min="0.5" max="1.5" step="0.1" value="1"></label>
+            <label>Лимит в день (мин)<input id="cat-limit" type="number" inputmode="numeric" min="30" max="240" step="1" value="60"></label>
+            <label>Квест дня (мин)<input id="cat-quest" type="number" inputmode="numeric" min="10" max="60" step="1" value="30"></label>
+            <h3>Цвет</h3><div id="cat-colors" class="swatches"></div>
+            <h3>Значок</h3><div id="cat-icons" class="chips"></div>
+            <p id="cat-error" class="error" role="alert"></p>
+            <button class="primary">Добавить категорию</button>
+          </form>
+        </div>
         <div class="card"><h2>Дневник</h2><ul id="log"></ul></div>
         <div class="card">
           <h2>Резервная копия</h2>
@@ -178,6 +191,5 @@
   <script src="avatar.js"></script>
   <script src="icons.js"></script>
   <script src="app.js"></script>
-  <script type="module" src="heads.js"></script>
 </body>
 </html>
