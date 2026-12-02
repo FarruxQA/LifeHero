@@ -66,15 +66,53 @@
     for (const a of after.awards) if (a.got && !before.awards.find((x) => x.id === a.id).got) lines.push(`${a.icon} Награда «${a.name}»`);
     if (after.coinsEarned > before.coinsEarned) lines.push(`🪙 +${after.coinsEarned - before.coinsEarned} монет`);
     toast(lines.join('\n'));
-    if (now.level > was.level) {
+    const levelUp = now.level > was.level;
+    if (levelUp) {
       $('hero-card').classList.remove('levelup');
       void $('hero-card').offsetWidth;
       $('hero-card').classList.add('levelup');
     }
+    // Праздник после render(): иначе перерисовка аватара сотрёт прыжок.
+    requestAnimationFrame(() => celebrate(levelUp ? 36 : 14, levelUp ? '#ffd34d' : G.LOOK.cls.find((c) => c.id === state.look.cls).color));
+  }
+
+  // Частицы и прыжок героя. Чисто визуально: опыт за них не даётся.
+  function celebrate(count, color) {
+    const hop = document.querySelector('#avatar .hop');
+    if (hop) { hop.classList.remove('jump'); void hop.getBoundingClientRect(); hop.classList.add('jump'); }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = $('sparks');
+    for (let i = 0; i < count; i++) {
+      const p = el('i', {});
+      const angle = Math.random() * Math.PI * 2, dist = 50 + Math.random() * 90;
+      p.style.setProperty('--x', `${Math.cos(angle) * dist}px`);
+      p.style.setProperty('--y', `${Math.sin(angle) * dist - 40}px`);
+      p.style.background = i % 3 ? color : '#fff';
+      box.append(p);
+      setTimeout(() => p.remove(), 1000);
+    }
+  }
+
+  // Облик: класс, одежда, волосы, кожа. Бесплатно и без влияния на опыт.
+  function renderLook() {
+    $('classes').replaceChildren(...G.LOOK.cls.map((c) => {
+      const b = button(`${c.icon} ${c.name}`, () => { state.look.cls = c.id; save(); render(); });
+      b.setAttribute('aria-pressed', state.look.cls === c.id);
+      return b;
+    }));
+    for (const key of ['outfit', 'hair', 'skin']) {
+      $(`sw-${key}`).replaceChildren(...G.LOOK[key].map(([value, name]) => {
+        const b = button('', () => { state.look[key] = value; save(); render(); }, 'swatch');
+        b.style.background = value;
+        b.setAttribute('aria-label', name);
+        b.setAttribute('aria-pressed', state.look[key] === value);
+        return b;
+      }));
+    }
   }
 
   function renderHero(s) {
-    $('avatar').innerHTML = window.Avatar.render(s, state.equipped, G.SHOP); // только константы и числа
+    $('avatar').innerHTML = window.Avatar.render(s, state.equipped, G.SHOP, state.look, G.LOOK.cls); // только константы и числа
     const phrase = `🐱 ${G.coach(s, state.log, today())}`;
     if ($('say').textContent !== phrase) $('say').textContent = phrase;
     $('name').textContent = state.name;
@@ -160,6 +198,7 @@
           state.equipped[item.slot] = item.id;
           save(); render();
           toast(`Куплено: ${item.name}`);
+          celebrate(20, '#ffd34d');
         }, 'primary');
       if (!owned && balance < item.price) action.disabled = true;
       return el('li', { className: 'row' }, el('span', { textContent: item.name }), action);
@@ -185,7 +224,7 @@
   function render() {
     const s = summary();
     shownDay = today();
-    renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderAwards(s); renderTimer();
+    renderHero(s); renderToday(s); renderTasks(); renderHistory(s); renderShop(s); renderLook(); renderAwards(s); renderTimer();
   }
 
   function selectCat(id) {

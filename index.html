@@ -23,7 +23,7 @@
 
   <main>
     <section id="hero-card" class="card">
-      <div id="avatar"></div>
+      <div class="stage"><div id="avatar"></div><div id="sparks" aria-hidden="true"></div></div>
       <p id="say" aria-live="polite"></p>
       <div class="hero-name">
         <h1 id="name"></h1>
@@ -38,7 +38,7 @@
         <button data-tab="today">🏠<span>Сегодня</span></button>
         <button data-tab="tasks">📝<span>Задачи</span></button>
         <button data-tab="history">📈<span>История</span></button>
-        <button data-tab="shop">🛒<span>Магазин</span></button>
+        <button data-tab="shop">🎭<span>Герой</span></button>
         <button data-tab="more">🏆<span>Награды</span></button>
       </nav>
 
@@ -93,8 +93,16 @@
 
       <section data-page="shop" hidden>
         <div class="card">
+          <h2>🎭 Облик героя</h2>
+          <p class="muted">Бесплатно. Класс меняет облик и цвет пояса, а опыт по-прежнему дают только реальные дела.</p>
+          <h3>Класс</h3><div id="classes" class="classes"></div>
+          <h3>Одежда</h3><div id="sw-outfit" class="swatches"></div>
+          <h3>Волосы</h3><div id="sw-hair" class="swatches"></div>
+          <h3>Кожа</h3><div id="sw-skin" class="swatches"></div>
+        </div>
+        <div class="card">
           <h2>Магазин</h2>
-          <p class="muted">Монеты дают квесты, награды и победы над боссом.</p>
+          <p class="muted">Монеты дают только квесты, награды и победы над боссом. Купить или начислить их нельзя.</p>
           <ul id="shop"></ul>
         </div>
       </section>

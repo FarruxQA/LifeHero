@@ -12,16 +12,37 @@
   const TITLES = [[5, 'Новичок'], [15, 'Ученик'], [30, 'Практик'], [55, 'Мастер']];
   const TOP_TITLE = 'Легенда';
 
+  // Одежда теперь бесплатная (см. LOOK). Монеты за снятые с продажи футболки возвращаются сами:
+  // баланс считается из списка покупок, а неизвестные предметы при загрузке отбрасываются.
   const SHOP = [
-    { id: 'shirt-red',    slot: 'shirt', name: 'Красная футболка', price: 40,  value: '#e5484d' },
-    { id: 'shirt-green',  slot: 'shirt', name: 'Зелёная футболка', price: 40,  value: '#30a46c' },
-    { id: 'shirt-black',  slot: 'shirt', name: 'Чёрное худи',      price: 80,  value: '#24262d' },
-    { id: 'pet-dragon',   slot: 'pet',   name: 'Дракончик',        price: 600, value: '🐉' },
-    { id: 'cape',         slot: 'cape',  name: 'Плащ героя',       price: 250, value: '#8e4ec6' },
+    { id: 'pet-dog',      slot: 'pet',   name: '🐶 Щенок',          price: 100, value: '🐶' },
+    { id: 'pet-fox',      slot: 'pet',   name: '🦊 Лисёнок',        price: 200, value: '🦊' },
+    { id: 'pet-owl',      slot: 'pet',   name: '🦉 Совёнок',        price: 250, value: '🦉' },
+    { id: 'pet-dragon',   slot: 'pet',   name: '🐉 Дракончик',      price: 600, value: '🐉' },
+    { id: 'visor',        slot: 'face',  name: '🕶️ Кибер-визор',    price: 180, value: '#ff4fd8' },
+    { id: 'cape',         slot: 'cape',  name: '🦸 Плащ героя',     price: 250, value: '#8e4ec6' },
+    { id: 'wings',        slot: 'wings', name: '🔥 Крылья феникса', price: 400, value: '#ff8a3d' },
+    { id: 'aura-bolt',    slot: 'aura',  name: '⚡ Аура молний',    price: 500, value: '#4cc9ff' },
     { id: 'bg-night',     slot: 'bg',    name: 'Ночной город',     price: 120, value: 'night' },
     { id: 'bg-forest',    slot: 'bg',    name: 'Лес',              price: 120, value: 'forest' },
     { id: 'bg-space',     slot: 'bg',    name: 'Космос',           price: 300, value: 'space' },
   ];
+
+  // Облик бесплатный и не влияет на опыт: опыт дают только реальные минуты.
+  const LOOK = {
+    cls: [
+      { id: 'coder', name: 'Кодер', icon: '💻', color: '#ff5c8a' },
+      { id: 'scholar', name: 'Учёный', icon: '📚', color: '#4cc9ff' },
+      { id: 'athlete', name: 'Атлет', icon: '💪', color: '#35c98e' },
+      { id: 'universal', name: 'Универсал', icon: '🌟', color: '#ffcf33' },
+    ],
+    outfit: [['#3e7bfa', 'синий'], ['#30a46c', 'зелёный'], ['#e5484d', 'красный'], ['#f5a524', 'оранжевый'],
+      ['#d64fbf', 'розовый'], ['#14b8c4', 'бирюзовый'], ['#24262d', 'чёрный'], ['#eef0f7', 'белый']],
+    hair: [['#4a2f22', 'каштановые'], ['#1b1d26', 'чёрные'], ['#e8c15a', 'светлые'], ['#b5502b', 'рыжие'],
+      ['#d9dce6', 'седые'], ['#8e4ec6', 'фиолетовые'], ['#ff5c8a', 'розовые']],
+    skin: [['#f6cba5', 'светлая'], ['#e2a77a', 'средняя'], ['#b97a4f', 'смуглая'], ['#7a4b2f', 'тёмная']],
+  };
+  const defaultLook = () => ({ cls: 'universal', outfit: LOOK.outfit[0][0], hair: LOOK.hair[0][0], skin: LOOK.skin[0][0] });
 
   const normalize = (c) => String(c).toLowerCase().replace(/ё/g, 'е');
 
@@ -178,7 +199,7 @@
     return { date, category: cat, minutes: m, note: text, done: !!done };
   }
 
-  const emptyState = () => ({ log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null });
+  const emptyState = () => ({ log: [], tasks: [], owned: [], equipped: {}, name: 'Герой', timer: null, look: defaultLook() });
 
   // Граница доверия: файл резервной копии или localStorage может быть любым.
   function parseState(raw) {
@@ -201,13 +222,19 @@
       if (data.equipped?.[item.slot] === item.id && state.owned.includes(item.id)) state.equipped[item.slot] = item.id;
     }
     if (typeof data.name === 'string' && data.name.trim()) state.name = data.name.trim().slice(0, 24);
+    // Облик берём только из списков: значения попадают в SVG.
+    const look = data.look || {};
+    if (LOOK.cls.some((c) => c.id === look.cls)) state.look.cls = look.cls;
+    for (const key of ['outfit', 'hair', 'skin']) {
+      if (LOOK[key].some(([value]) => value === look[key])) state.look[key] = look[key];
+    }
     const t = data.timer;
     if (t && CATS[t.category] && Number.isFinite(t.start)) state.timer = { category: t.category, start: t.start };
     return state;
   }
 
   const api = {
-    CATS, SHOP, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, AWARD_COINS,
+    CATS, SHOP, LOOK, DONE_XP, DONE_LIMIT, DONE_MIN, MAX_MIN, QUEST_COINS, BOSS_COINS, AWARD_COINS,
     dayKey, shiftDay, weekStart, level, levelInfo, title, byDay, dayXp, streaks, summary, coins, coach,
     makeEntry, emptyState, parseState,
   };

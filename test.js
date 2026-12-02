@@ -40,7 +40,16 @@ assert.strictEqual(G.parseState(JSON.stringify({ log: [], tasks: [{ id: 1, categ
 // квесты, монеты, покупки
 const full = sum([rec('2026-03-10', 'код', 30), rec('2026-03-10', 'учеба', 30), rec('2026-03-10', 'спорт', 20)]);
 assert.strictEqual(full.coinsEarned, 30 + 2 * 50); // 3 квеста + «Первый шаг» и «Гармония»
-assert.strictEqual(G.coins(full, ['shirt-red']), 90);
+assert.strictEqual(G.coins(full, ['pet-dog']), 30);
+// облик: старое сохранение без look получает облик по умолчанию, мусор отбрасывается,
+// снятые с продажи футболки исчезают из покупок, и монеты за них возвращаются
+const old = G.parseState(JSON.stringify({ log: [], owned: ['shirt-red', 'cape'], equipped: { shirt: 'shirt-red' } }));
+assert.deepStrictEqual(old.look, G.emptyState().look);
+assert.deepStrictEqual(old.owned, ['cape']);
+assert.deepStrictEqual(old.equipped, {});
+const look = G.parseState(JSON.stringify({ log: [], look: { cls: 'coder', outfit: '#24262d', hair: '"/><script>', skin: 'red' } })).look;
+assert.deepStrictEqual(look, { cls: 'coder', outfit: '#24262d', hair: G.LOOK.hair[0][0], skin: G.LOOK.skin[0][0] });
+assert.strictEqual(G.parseState(JSON.stringify({ log: [], look: { cls: 'god' } })).look.cls, 'universal');
 assert.strictEqual(G.coins(full, ['pet-dragon']), 0);
 // босс недели считает только текущую неделю
 assert.strictEqual(sum([rec('2026-03-02', 'код', 240)]).boss.damage, 0);

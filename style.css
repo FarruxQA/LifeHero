@@ -109,3 +109,24 @@ nav button[aria-current="page"] { background: #7c6cff30; }
   nav button span { font-size: .9rem; }
   #toast { bottom: 24px; }
 }
+
+/* Облик героя */
+h3 { font-size: .9rem; margin: 14px 0 8px; color: var(--muted); }
+.classes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.classes [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+button.swatch { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+button.swatch[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 3px var(--accent); }
+
+/* Частицы, прыжок и скины */
+.stage { position: relative; }
+#sparks { position: absolute; left: 50%; top: 45%; pointer-events: none; }
+#sparks i { position: absolute; width: 8px; height: 8px; border-radius: 50%; animation: spark 1s ease-out forwards; }
+@keyframes spark { to { transform: translate(var(--x), var(--y)) scale(.2); opacity: 0; } }
+.hop.jump { animation: jump .6s ease; }
+@keyframes jump { 35% { transform: translateY(-16px); } 60% { transform: translateY(2px); } }
+.wings { animation: flap 1.6s ease-in-out infinite; transform-origin: 120px 150px; }
+@keyframes flap { 50% { transform: scaleX(1.08) translateY(-3px); } }
+.bolt { animation: spin 6s linear infinite; transform-origin: 120px 150px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.visor { filter: drop-shadow(0 0 4px #ff4fd8); }
