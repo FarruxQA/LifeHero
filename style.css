@@ -250,7 +250,7 @@ g.pet-axolotl .react-wave { opacity: 1; }
 
 .pet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pet-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 148px; padding: 10px 8px; text-align: center; background: var(--field); border: 2px solid var(--line); border-radius: 14px; }
-.pet-card svg { width: 64px; height: 64px; flex: none; overflow: visible; }
+.pet-card svg:not(.px) { width: 64px; height: 64px; flex: none; overflow: visible; }
 .pet-card small { display: block; }
 .pet-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .pet-card.locked { opacity: .6; }
